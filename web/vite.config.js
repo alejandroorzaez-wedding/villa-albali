@@ -12,4 +12,7 @@ export default defineConfig({
   plugins: [react()],
   define: { __VERSION_MODELO__: JSON.stringify(VERSION_MODELO) },
   server: { port: 5181 },
+  // Las librerías (three, react, drei) en un archivo aparte: cambian poco, y así al volver a entrar tras publicar
+  // el navegador solo baja el código del visor (unos 30 KB) y no todo (casi 400 KB)
+  build: { rollupOptions: { output: { manualChunks: (id) => (id.includes('node_modules') ? 'librerias' : undefined) } } },
 });

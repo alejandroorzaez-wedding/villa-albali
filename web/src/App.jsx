@@ -370,7 +370,7 @@ export default function App() {
     <div className={`app${medir ? ' midiendo' : ''}${paseo ? ' paseo' : ''}`}>
       {/* eventPrefix client: el puntero se calcula respecto al lienzo aunque el ratón pase por encima de una etiqueta */}
       <Canvas shadows dpr={[1, 2]} eventPrefix="client" gl={{ antialias: true, localClippingEnabled: true }}
-        onCreated={({ gl }) => { gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
+        onCreated={({ gl }) => { if (import.meta.env.DEV) window.__gl = gl; gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
         onPointerMissed={() => !medir && !paseo && setElegida(null)}>
         <Suspense fallback={null}>
           {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }} />}

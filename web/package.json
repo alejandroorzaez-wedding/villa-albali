@@ -7,7 +7,8 @@
     "datos": "node scripts/copiar-datos.mjs",
     "dev": "npm run datos && vite",
     "build": "npm run datos && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "texturas": "node scripts/optimizar-texturas.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.2",
+    "sharp": "^0.35.6",
     "vite": "^8.3.5"
   }
 }

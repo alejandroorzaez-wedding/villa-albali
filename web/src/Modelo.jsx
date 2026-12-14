@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { useGLTF, useTexture } from '@react-three/drei';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 
 const BASE = import.meta.env.BASE_URL;
@@ -18,6 +18,7 @@ export const CAPAS = {
 };
 export const nombreLimpio = (n) => n.replace(/\.\d{3}$/, '');
 export const claveMueble = (d) => `${d.estancia}|${d.mueble}`;
+const marcar = (que) => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset[que] = Math.round(performance.now()); }));
 
 // Plano de corte horizontal compartido por todos los materiales del modelo (y <= altura)
 export const PLANO_CORTE = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
@@ -62,25 +63,35 @@ const CON_UV = {
   VA_Madera_cocina: texturaSuelo('roble_cocina', 1, false, '#ffffff', 0.55, 0.4),
   VA_Encimera_piedra: texturaSuelo('encimera_blanca', 1.5, false, '#ffffff', 0.22, 0.25),
 };
+// Color medio de cada textura (el que se ve mientras llega la textura)
+const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', encimera_blanca: '#ebeae6' };
+
+// Texturas (WebP, npm run texturas): se piden en cuanto llega el modelo y se decodifican fuera del hilo principal
+// (ImageBitmap), así la página no se queda congelada al prepararlas. El modelo se enseña en cuanto llega, con el color
+// medio de cada acabado, y las texturas se ponen cuando están.
+// Safari anterior a 17 y Firefox anterior a 98 no voltean el ImageBitmap: ahí se usa el cargador de siempre (como GLTFLoader).
+const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+const SAFARI = /^((?!chrome|android).)*safari/i.test(ua) ? +(ua.match(/Version\/(\d+)/)?.[1] ?? -1) : null;
+const FIREFOX = ua.includes('Firefox') ? +(ua.match(/Firefox\/(\d+)/)?.[1] ?? -1) : null;
+const CON_BITMAP = typeof createImageBitmap !== 'undefined' && !(SAFARI !== null && SAFARI < 17) && !(FIREFOX !== null && FIREFOX < 98);
+function pedirTextura(url) {
+  if (!CON_BITMAP) return new THREE.TextureLoader().loadAsync(url);
+  return fetch(url, { priority: 'low' })
+    .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
+    .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+    .then((bmp) => { const t = new THREE.Texture(bmp); t.flipY = false; return t; });
+}
+
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
 const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9' };
 
 export default function Modelo({ capas, corte, ocultos, onMuebles }) {
   const { scene } = useGLTF(RUTA_GLB);
-  const tex = useTexture({
-    nera_nogal: `${BASE}texturas/nera_nogal_color.jpg`,
-    nera_nogal_n: `${BASE}texturas/nera_nogal_normal.jpg`,
-    baldosa_terrazo: `${BASE}texturas/baldosa_terrazo_color.jpg`,
-    baldosa_terrazo_n: `${BASE}texturas/baldosa_terrazo_normal.jpg`,
-    roble_cocina: `${BASE}texturas/roble_cocina_color.jpg`,
-    roble_cocina_n: `${BASE}texturas/roble_cocina_normal.jpg`,
-    encimera_blanca: `${BASE}texturas/encimera_blanca_color.jpg`,
-    encimera_blanca_n: `${BASE}texturas/encimera_blanca_normal.jpg`,
-  });
 
-  // Una sola vez: nombres, sombras, materiales de suelo y vidrio
-  const objetos = useMemo(() => {
+  // Una sola vez: nombres, sombras, materiales de suelo y vidrio (los que llevan textura, de momento con su color medio)
+  const [objetos, conTextura] = useMemo(() => {
     const porNombre = {};
+    const conTextura = [];
     const hechos = new Set();
     scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -102,18 +113,9 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
       }
       const s = SUELOS[m.name] || CON_UV[m.name];
       if (s) {
-        for (const [clave, srgb] of [[s.base, true], [`${s.base}_n`, false]]) {
-          const t = tex[clave].clone();
-          t.wrapS = t.wrapT = THREE.RepeatWrapping;
-          t.repeat.set(1 / s.metros, 1 / s.metros);
-          t.rotation = s.giro ? Math.PI / 2 : 0;
-          t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-          t.anisotropy = 8;
-          t.needsUpdate = true;
-          if (srgb) m.map = t; else { m.normalMap = t; m.normalScale = new THREE.Vector2(s.relieve, s.relieve); }
-        }
-        m.color = new THREE.Color(s.tinte);
+        m.color = new THREE.Color(MEDIA[s.base]).multiply(new THREE.Color(s.tinte));
         m.roughness = s.rugosidad;
+        conTextura.push([m, s]);
       }
       if (METALES[m.name]) {
         m.color = new THREE.Color(METALES[m.name]);
@@ -122,8 +124,32 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
       }
       prepararMaterial(m);
     });
-    return porNombre;
-  }, [scene, tex]);
+    return [porNombre, conTextura];
+  }, [scene]);
+
+  // Texturas: cada material la suya en cuanto llegan su color y su relieve
+  useEffect(() => {
+    let vivo = true;
+    const tx = texturas();
+    Promise.all(conTextura.map(async ([m, s]) => {
+      const [color, relieve] = await Promise.all([tx[s.base], tx[`${s.base}_n`]]);
+      if (!vivo || m.userData.texturizado) return;
+      m.userData.texturizado = true;
+      for (const [base, srgb] of [[color, true], [relieve, false]]) {
+        const t = base.clone();
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1 / s.metros, 1 / s.metros);
+        t.rotation = s.giro ? Math.PI / 2 : 0;
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+        if (srgb) m.map = t; else { m.normalMap = t; m.normalScale = new THREE.Vector2(s.relieve, s.relieve); }
+      }
+      m.color = new THREE.Color(s.tinte);
+      m.needsUpdate = true;
+    })).then(() => vivo && marcar('texturas'), (e) => console.warn('Texturas:', e));
+    return () => { vivo = false; };
+  }, [conTextura]);
 
   // Muebles (03_cocina.py): cada pieza trae "estancia" y "mueble"; la lista va al panel para poder ocultarlos
   const muebles = useMemo(() => Object.values(objetos).filter((o) => o.userData.mueble), [objetos]);
@@ -149,6 +175,9 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
     }
   }, [capas, objetos, muebles, ocultos]);
 
+  // Marca en la página cuándo se ve el modelo (tras pintar dos fotogramas): sirve para medir lo que tarda en cargar
+  useEffect(() => { marcar('modelo'); }, []);
+
   // Altura del corte (sin corte: plano muy alto)
   useEffect(() => {
     PLANO_CORTE.constant = corte == null ? 100 : corte;
@@ -159,3 +188,9 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
 }
 
 useGLTF.preload(RUTA_GLB);
+// Se piden cuando ya está el modelo (en una conexión lenta le quitarían ancho de banda), una sola vez
+let TEXTURAS = null;
+const texturas = () => (TEXTURAS ??= Object.fromEntries(Object.keys(MEDIA).flatMap((b) => [
+  [b, pedirTextura(`${BASE}texturas/${b}_color.webp`)],
+  [`${b}_n`, pedirTextura(`${BASE}texturas/${b}_normal.webp`)],
+])));

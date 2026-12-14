@@ -26,6 +26,23 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia
 a `web/public/modelo` cada vez que arranca.
 
+**Texturas:** las fuentes en JPG están en `web/texturas` (las escriben los scripts `textura_*.py` del proyecto de Unreal).
+`npm run texturas` las pasa a WebP en `web/public/texturas`, cada una al tamaño que hace falta en pantalla
+(`scripts/optimizar-texturas.mjs`). Hay que volver a ejecutarlo cuando cambia una textura.
+
+**Carga rápida (14/12):** el visor baja algo más de 1 MB (antes, 2,4 MB). El modelo se enseña en cuanto llega, con el
+color medio de cada acabado. Las texturas se piden después (en una conexión lenta no le quitan ancho de banda al
+modelo), se preparan sin bloquear la página y se ponen cuando están. Las librerías van en un archivo aparte
+(`librerias-*.js`), que no cambia al publicar. Medido en local con Chrome, sin caché:
+
+| Red simulada | Antes | Ahora: modelo | Ahora: con texturas |
+|---|---|---|---|
+| Fibra (100 Mbit/s) | 1,7 s | 1,0 s | 1,1 s |
+| 4G (10 Mbit/s) | 3,4 s | 1,2 s | 1,7 s |
+| Móvil lento (1,6 Mbit/s) | 14,3 s | 3,4 s | 6,6 s |
+
+La página marca en `<html>` cuándo se ven el modelo y las texturas (`data-modelo` y `data-texturas`, en ms).
+
 **En internet:** https://alejandroorzaez-wedding.github.io/villa-albali/ (GitHub Pages, repositorio público
 `alejandroorzaez-wedding/villa-albali`). Cada vez que se sube un cambio a `main`, GitHub lo compila y lo publica
 (`.github/workflows/publicar.yml`). Para actualizar el modelo: exportar desde Blender, `npm run datos` en `web`, y subir
