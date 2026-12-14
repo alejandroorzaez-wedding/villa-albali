@@ -163,6 +163,19 @@ function Brujula({ refFlecha }) {
   return null;
 }
 
+// Alex aún no ha decidido los bajos de la cocina: el modelo trae los dos juegos de frentes
+function BajosCocina({ capas, setCapas }) {
+  return (
+    <div className="eleccion">
+      <span>Bajos de la cocina</span>
+      <div className="botones">
+        <button aria-pressed={!capas.cajones} onClick={() => setCapas({ ...capas, cajones: false })}>Puertas</button>
+        <button aria-pressed={!!capas.cajones} onClick={() => setCapas({ ...capas, cajones: true })}>Cajones</button>
+      </div>
+    </div>
+  );
+}
+
 function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando }) {
   const v = VISTAS[vista];
   const paseo = vista === 'paseo';
@@ -280,7 +293,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
 export default function App() {
   const [datos, setDatos] = useState(null);
   const [vista, setVista] = useState('planta');
-  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true });
+  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, cajones: false });
   const [cortar, setCortar] = useState(true);
   const [altura, setAltura] = useState(1.2);
   const [elegida, setElegida] = useState(null);
@@ -383,6 +396,7 @@ export default function App() {
               : <p className="pista">Arrastra con el ratón para mirar. Anda con W A S D o con las flechas (Mayús para ir más rápido). Elige una estancia en la lista para ir a ella.</p>}
             <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
             <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
+            <BajosCocina capas={capas} setCapas={setCapas} />
           </section>
         ) : (
         <section className="herramientas panel">
@@ -398,6 +412,7 @@ export default function App() {
           <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
           <label><input type="checkbox" checked={capas.etiquetas} onChange={(e) => setCapas({ ...capas, etiquetas: e.target.checked })} /> Nombres y m²</label>
           <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
+          <BajosCocina capas={capas} setCapas={setCapas} />
           <h2 className="sep">Medir</h2>
           <div className="botones">
             <button aria-pressed={medir} onClick={() => { setMedir(!medir); setActual(null); setPrevia(null); }}>{medir ? 'Midiendo…' : 'Medir distancia'}</button>

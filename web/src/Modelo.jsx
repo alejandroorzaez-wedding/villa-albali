@@ -56,6 +56,13 @@ const SUELOS = {
   VA_Suelo_nera_nogal: texturaSuelo('nera_nogal', 2.4, true, '#ffffff', 0.6, 1),
   VA_Suelo_terraza: texturaSuelo('baldosa_terrazo', 4.8, false, '#9e9c94'),
 };
+// Mobiliario (03_cocina.py): texturas sobre las UV del modelo, que van en metros (la veta de la madera, vertical en los frentes)
+const CON_UV = {
+  VA_Madera_cocina: texturaSuelo('roble_cocina', 1, false, '#ffffff', 0.55, 0.4),
+  VA_Encimera_piedra: texturaSuelo('encimera_blanca', 1.5, false, '#ffffff', 0.22, 0.25),
+};
+// Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
+const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9' };
 
 export default function Modelo({ capas, corte }) {
   const { scene } = useGLTF(RUTA_GLB);
@@ -64,6 +71,10 @@ export default function Modelo({ capas, corte }) {
     nera_nogal_n: `${BASE}texturas/nera_nogal_normal.jpg`,
     baldosa_terrazo: `${BASE}texturas/baldosa_terrazo_color.jpg`,
     baldosa_terrazo_n: `${BASE}texturas/baldosa_terrazo_normal.jpg`,
+    roble_cocina: `${BASE}texturas/roble_cocina_color.jpg`,
+    roble_cocina_n: `${BASE}texturas/roble_cocina_normal.jpg`,
+    encimera_blanca: `${BASE}texturas/encimera_blanca_color.jpg`,
+    encimera_blanca_n: `${BASE}texturas/encimera_blanca_normal.jpg`,
   });
 
   // Una sola vez: nombres, sombras, materiales de suelo y vidrio
@@ -72,8 +83,10 @@ export default function Modelo({ capas, corte }) {
     const hechos = new Set();
     scene.traverse((o) => {
       if (!o.isMesh) return;
-      o.name = nombreLimpio(o.userData.nombre || o.name);
-      porNombre[o.name] = o;
+      // un objeto con varios materiales llega como un grupo (con el nombre) y una malla por material: se enciende y apaga el grupo
+      const nodo = !o.userData.nombre && o.parent?.userData?.nombre ? o.parent : o;
+      o.name = nombreLimpio(nodo.userData.nombre || o.name);
+      porNombre[o.name] = nodo;
       const m = o.material;
       const esSuelo = o.name.startsWith('Suelo_');
       o.castShadow = !esSuelo && !m.name.includes('Vidrio');
@@ -86,7 +99,7 @@ export default function Modelo({ capas, corte }) {
         scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
         return;
       }
-      const s = SUELOS[m.name];
+      const s = SUELOS[m.name] || CON_UV[m.name];
       if (s) {
         for (const [clave, srgb] of [[s.base, true], [`${s.base}_n`, false]]) {
           const t = tex[clave].clone();
@@ -101,6 +114,11 @@ export default function Modelo({ capas, corte }) {
         m.color = new THREE.Color(s.tinte);
         m.roughness = s.rugosidad;
       }
+      if (METALES[m.name]) {
+        m.color = new THREE.Color(METALES[m.name]);
+        m.metalness = 0.55;
+        m.roughness = 0.32;
+      }
       prepararMaterial(m);
     });
     return porNombre;
@@ -111,6 +129,9 @@ export default function Modelo({ capas, corte }) {
     for (const [capa, nombres] of Object.entries(CAPAS)) {
       for (const n of nombres) if (objetos[n]) objetos[n].visible = !!capas[capa];
     }
+    // bajos de la cocina: con puertas o con cajones (03_cocina.py exporta los dos juegos de frentes)
+    if (objetos.Cocina_bajos_puertas) objetos.Cocina_bajos_puertas.visible = !capas.cajones;
+    if (objetos.Cocina_bajos_cajones) objetos.Cocina_bajos_cajones.visible = !!capas.cajones;
   }, [capas, objetos]);
 
   // Altura del corte (sin corte: plano muy alto)

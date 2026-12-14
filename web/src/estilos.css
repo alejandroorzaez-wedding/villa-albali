@@ -112,3 +112,8 @@ button { font: inherit; color: inherit; }
   .ir-a .pista { margin: 6px 0 0; }
   .ir-a select { flex: 1; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--borde); background: transparent; color: inherit; }
 }
+
+/* Elegir los bajos de la cocina (puertas o cajones) */
+.eleccion { display: grid; gap: 5px; margin-top: 6px; }
+.eleccion > span { font-size: 13px; color: var(--suave, inherit); }
+.eleccion .botones { grid-template-columns: 1fr 1fr; }
