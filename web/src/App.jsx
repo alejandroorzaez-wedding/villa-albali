@@ -69,6 +69,7 @@ function Etiquetas({ datos, elegida, onElegir }) {
 // ---------- Medir: siempre en recta (eje X o Y desde el primer punto), en horizontal y de pared a pared
 // Objetos que no cuentan como "pared" al ajustar la medida
 const NO_PARED = /^(Suelo_|Entorno|Puertas_hojas|Rodapie|Forjado|Falso_techo)/;
+const DINTEL = 2.4; // por encima de puertas y ventanas (2,30) y por debajo del falso techo (2,50)
 const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
 const normalMundo = (h) => h.face.normal.clone().transformDirection(h.object.matrixWorld);
 
@@ -92,14 +93,18 @@ function segmento(ini, punto, solidos, tol, rc) {
   const o = new THREE.Vector3(ini.p.x, ini.h, ini.p.z);
   const tiro = (desde, dir) => { rc.set(desde, dir); rc.near = 0; rc.far = 40; return rc.intersectObjects(solidos, false); };
   const EPS = 0.002;
-  // hacia delante (las distancias, medidas desde o)
-  let delante = tiro(o.clone().addScaledVector(d, -EPS), d).map((h) => ({ t: h.distance - EPS, sale: normalMundo(h).dot(d) > 0 })).filter((h) => h.t > -EPS);
+  // Se buscan paredes a la altura de la medida y también por encima de las puertas (2,40 m): así una medida que cruza
+  // el hueco de una puerta o una balconera se ajusta igual al plano de la pared (la línea sigue a la altura elegida)
+  const alturas = Math.abs(ini.h - DINTEL) > 0.05 ? [ini.h, DINTEL] : [ini.h];
+  const origen = (h, s) => new THREE.Vector3(o.x, h, o.z).addScaledVector(d, s * EPS);
+  let delante = alturas.flatMap((h) => tiro(origen(h, -1), d).map((x) => ({ t: x.distance - EPS, sale: normalMundo(x).dot(d) > 0 })))
+    .filter((x) => x.t > -EPS).sort((x, y) => x.t - y.t);
   // principio: si el punto cae dentro de un muro, la cara del muro hacia donde se mide; si no, la pared que queda detrás
   let tA = 0; let pegA = false;
   if (delante.length && delante[0].sale && delante[0].t <= tol) { tA = delante[0].t; pegA = true; delante = delante.slice(1); }
   else {
-    const atras = tiro(o.clone().addScaledVector(d, EPS), d.clone().negate())[0];
-    if (atras && atras.distance - EPS <= tol) { tA = -(atras.distance - EPS); pegA = true; }
+    const atras = Math.min(...alturas.map((h) => tiro(origen(h, 1), d.clone().negate())[0]?.distance ?? Infinity)) - EPS;
+    if (atras <= tol) { tA = -atras; pegA = true; }
   }
   // final: la superficie (en esa recta) más cercana a donde apunta el ratón
   const objetivo = enX ? Math.abs(dx) : Math.abs(dz);
