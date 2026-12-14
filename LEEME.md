@@ -21,6 +21,10 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
   Tendedero: lavadora secadora a la derecha según se sale. Texturas de `textura_cocina.py` (proyecto de Unreal).
 - **Muebles:** el panel deja quitarlos todos ("Ver muebles") o elegir cuáles (por estancia, según las propiedades
   `estancia` y `mueble` de cada objeto de Blender), y cambiar los bajos de la cocina entre puertas y cajones.
+- **Estancia elegida (rayos X):** en Maqueta 3D y Exterior, lo que tapa la estancia elegida (paredes, techos,
+  fachada, muebles de otras estancias) se vuelve un velo translúcido y la estancia se ve entera. Al pulsar o medir,
+  el velo se atraviesa. Se quita en la ficha de la estancia ("Ver a través de lo que la tapa"). Está en `Modelo.jsx`
+  (`RX`, `FANTASMA`): cada fragmento mira si el rayo de la cámara entra después en la estancia.
 - **Corte:** el deslizador cambia la altura del corte horizontal (también en la maqueta).
 
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia

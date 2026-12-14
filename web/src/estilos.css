@@ -124,3 +124,7 @@ button { font: inherit; color: inherit; }
 .filtro-muebles fieldset { border: 0; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .filtro-muebles legend { padding: 0; font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .filtro-muebles .botones { grid-template-columns: 1fr 1fr; margin-top: 4px; }
+
+/* Ficha: ver la estancia a través de lo que la tapa */
+.ficha .rayos-x { display: flex; gap: 8px; align-items: center; margin-top: 10px; cursor: pointer; }
+.ficha .rayos-x input { accent-color: var(--acento); }

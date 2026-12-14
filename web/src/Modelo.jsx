@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -27,17 +28,103 @@ const POCHE = new THREE.Color('#3b4048');
 const POCHE_ACTIVO = { value: 1 };
 const NL = String.fromCharCode(10);
 
+// Rayos X: con una estancia elegida, lo que hay entre la cámara y ella (paredes, techos, muebles de otras estancias) se
+// vuelve translúcido y la estancia se ve entera. Cada fragmento mira si el rayo de la cámara, después de pasar por él,
+// entra en la estancia (sus rectángulos de suelo, de suelo a techo): si entra, la tapa. En la pasada normal esos
+// fragmentos no se pintan; después se pintan otra vez, solo ellos, como un velo claro (un "fantasma" de cada malla,
+// en la capa 1, que solo ve esa segunda pasada).
+const RX_MAX = 12;
+const CAPA_FANTASMA = 1;
+const RX = {
+  uRxActivo: { value: 0 },
+  uRxN: { value: 0 },
+  uRxMin: { value: Array.from({ length: RX_MAX }, () => new THREE.Vector3()) },
+  uRxMax: { value: Array.from({ length: RX_MAX }, () => new THREE.Vector3()) },
+};
+const RX_GLSL = [
+  `uniform float uRxActivo; uniform int uRxN; uniform vec3 uRxMin[${RX_MAX}]; uniform vec3 uRxMax[${RX_MAX}];`,
+  'varying vec3 vRxPos;',
+  // 1 si el fragmento tapa la estancia; lo que está dentro de ella (de cara a la cámara) nunca
+  'float rxTapa() {',
+  '  if (uRxActivo < 0.5) return 0.0;',
+  '  vec3 d = vRxPos - cameraPosition; float tf = length(d); d /= tf;',
+  '  vec3 inv = 1.0 / (d + vec3(1e-7));',
+  '  bool tapa = false;',
+  `  for (int i = 0; i < ${RX_MAX}; i++) {`,
+  '    if (i >= uRxN) break;',
+  '    if (gl_FrontFacing && all(greaterThan(vRxPos, uRxMin[i])) && all(lessThan(vRxPos, uRxMax[i]))) return 0.0;',
+  '    vec3 t0 = (uRxMin[i] - cameraPosition) * inv; vec3 t1 = (uRxMax[i] - cameraPosition) * inv;',
+  '    vec3 a = min(t0, t1); vec3 b = max(t0, t1);',
+  '    float te = max(max(a.x, a.y), a.z); float ts = min(min(b.x, b.y), b.z);',
+  '    if (ts > te && ts > tf + 0.02) tapa = true;',
+  '  }',
+  '  return tapa ? 1.0 : 0.0;',
+  '}'].join('\n');
+// Lo mismo en JavaScript, para que al pulsar o medir se atraviese lo que está en velo
+const rxDir = new THREE.Vector3();
+export function tapaRayosX(p, camara) {
+  if (!RX.uRxActivo.value) return false;
+  const d = rxDir.subVectors(p, camara); const tf = d.length(); d.divideScalar(tf);
+  let tapa = false;
+  for (let i = 0; i < RX.uRxN.value; i++) {
+    const mn = RX.uRxMin.value[i], mx = RX.uRxMax.value[i];
+    if (p.x > mn.x && p.y > mn.y && p.z > mn.z && p.x < mx.x && p.y < mx.y && p.z < mx.z) return false;
+    let te = -Infinity, ts = Infinity;
+    for (const k of ['x', 'y', 'z']) {
+      const inv = 1 / (d[k] + 1e-7), t0 = (mn[k] - camara[k]) * inv, t1 = (mx[k] - camara[k]) * inv;
+      te = Math.max(te, Math.min(t0, t1)); ts = Math.min(ts, Math.max(t0, t1));
+    }
+    if (ts > te && ts > tf + 0.02) tapa = true;
+  }
+  return tapa;
+}
+// En los materiales del modelo: posición en el mundo y, en la pasada normal, fuera lo que tapa la estancia
+function conRayosX(sh) {
+  Object.assign(sh.uniforms, RX);
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vRxPos;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvRxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>\n${RX_GLSL}`)
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (rxTapa() > 0.5) discard;');
+}
+// El velo: un gris azulado claro, con un poco de sombreado según la orientación para que se lean las paredes
+const FANTASMA = new THREE.ShaderMaterial({
+  name: 'Fantasma',
+  uniforms: { ...RX, uColor: { value: new THREE.Color('#d9e2ec') }, uOpacidad: { value: 0.2 } },
+  vertexShader: [
+    '#include <common>', '#include <clipping_planes_pars_vertex>', 'varying vec3 vRxPos; varying vec3 vRxNormal;',
+    'void main() {', '#include <begin_vertex>', '#include <project_vertex>', '#include <clipping_planes_vertex>',
+    '  vRxPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vRxNormal = normalize(mat3(modelMatrix) * normal);', '}'].join('\n'),
+  fragmentShader: [
+    '#include <common>', '#include <clipping_planes_pars_fragment>', RX_GLSL.replace('varying vec3 vRxPos;', 'varying vec3 vRxPos; varying vec3 vRxNormal;'),
+    'uniform vec3 uColor; uniform float uOpacidad;',
+    'void main() {', '#include <clipping_planes_fragment>',
+    '  if (rxTapa() < 0.5) discard;',
+    '  float luz = 0.72 + 0.28 * abs(dot(normalize(vRxNormal), normalize(vec3(0.35, 1.0, 0.55))));',
+    '  gl_FragColor = vec4(uColor * luz, uOpacidad);', '#include <colorspace_fragment>', '}'].join('\n'),
+  transparent: true, depthWrite: false, clipping: true,
+});
+FANTASMA.clippingPlanes = [PLANO_CORTE];
+
 // Las caras traseras (el interior de los muros que deja ver el corte) se pintan de gris oscuro, como el macizo de un plano.
 // Los muros, forjados y carpinterías son sólidos cerrados con las normales hacia fuera (comprobado en Blender).
 function prepararMaterial(m) {
   if (m.userData.preparado) return;
   m.userData.preparado = true;
-  if (m.name.startsWith('VA_Entorno')) { m.clippingPlanes = [PLANO_CORTE]; return; }   // el entorno no se corta en macizo
+  if (m.name.startsWith('VA_Entorno')) {   // el entorno no se corta en macizo
+    m.clippingPlanes = [PLANO_CORTE];
+    m.onBeforeCompile = conRayosX;
+    m.customProgramCacheKey = () => 'rx';
+    m.needsUpdate = true;
+    return;
+  }
   m.side = THREE.DoubleSide;
   m.shadowSide = THREE.BackSide;
   m.clippingPlanes = [PLANO_CORTE];
   m.clipShadows = true;
   m.onBeforeCompile = (sh) => {
+    conRayosX(sh);
     sh.uniforms.uPoche = { value: POCHE };
     sh.uniforms.uPocheActivo = POCHE_ACTIVO;
     sh.fragmentShader = sh.fragmentShader
@@ -85,7 +172,7 @@ function pedirTextura(url) {
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
 const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9' };
 
-export default function Modelo({ capas, corte, ocultos, onMuebles }) {
+export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
   const { scene } = useGLTF(RUTA_GLB);
 
   // Una sola vez: nombres, sombras, materiales de suelo y vidrio (los que llevan textura, de momento con su color medio)
@@ -124,6 +211,17 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
       }
       prepararMaterial(m);
     });
+    // fantasma de cada malla (menos los vidrios, que ya se ven a través): hijo suyo, así se enciende y apaga con ella
+    const mallas = [];
+    scene.traverse((o) => { if (o.isMesh && !o.userData.fantasma && !o.material.name.includes('Vidrio')) mallas.push(o); });
+    for (const o of mallas) {
+      const f = new THREE.Mesh(o.geometry, FANTASMA);
+      f.layers.set(CAPA_FANTASMA);
+      f.raycast = () => {};
+      f.userData.ayuda = true;
+      o.userData.fantasma = f;
+      o.add(f);
+    }
     return [porNombre, conTextura];
   }, [scene]);
 
@@ -174,6 +272,34 @@ export default function Modelo({ capas, corte, ocultos, onMuebles }) {
         && (!variante || variante === (capas.cajones ? 'cajones' : 'puertas'));
     }
   }, [capas, objetos, muebles, ocultos]);
+
+  // Rayos X hacia la estancia elegida: sus rectángulos de suelo, de suelo a techo (2 cm hacia dentro, para que las caras
+  // de sus propias paredes cuenten como pared)
+  useEffect(() => {
+    const e = rayosX;
+    RX.uRxActivo.value = e ? 1 : 0;
+    if (!e) return;
+    const [z0, z1] = [e.caja_m[0][2] - 0.05, e.caja_m[1][2] + 0.02];
+    const pols = e.poligonos_xy.slice(0, RX_MAX);
+    pols.forEach((pol, i) => {
+      const xs = pol.map((q) => q[0]), ys = pol.map((q) => q[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs) + 0.02, Math.max(...xs) - 0.02, Math.min(...ys) + 0.02, Math.max(...ys) - 0.02];
+      RX.uRxMin.value[i].set(x0, z0, -y1);   // Blender (x, y, z) -> three (x, z, -y)
+      RX.uRxMax.value[i].set(x1, z1, -y0);
+    });
+    RX.uRxN.value = pols.length;
+  }, [rayosX]);
+  useEffect(() => () => { RX.uRxActivo.value = 0; }, []);
+
+  // Dos pasadas cuando hay rayos X: la normal (sin lo que tapa) y el velo, encima, sin tocar el fondo ni las sombras
+  useFrame(({ gl, scene: escena, camera }) => {
+    gl.render(escena, camera);
+    if (!RX.uRxActivo.value) return;
+    const [capas0, borrar, sombras] = [camera.layers.mask, gl.autoClear, gl.shadowMap.autoUpdate];
+    gl.autoClear = false; gl.shadowMap.autoUpdate = false; camera.layers.set(CAPA_FANTASMA);
+    gl.render(escena, camera);
+    camera.layers.mask = capas0; gl.autoClear = borrar; gl.shadowMap.autoUpdate = sombras;
+  }, 1);
 
   // Marca en la página cuándo se ve el modelo (tras pintar dos fotogramas): sirve para medir lo que tarda en cargar
   useEffect(() => { marcar('modelo'); }, []);

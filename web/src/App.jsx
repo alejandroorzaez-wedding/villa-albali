@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Environment, Html, Lightformer, Line, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
-import Modelo, { RUTA_DATOS, aThree } from './Modelo.jsx';
+import Modelo, { RUTA_DATOS, aThree, tapaRayosX } from './Modelo.jsx';
 import { Joystick, Paseo } from './Paseo.jsx';
 
 // Vistas: planta (ortogonal desde arriba, cortada), maqueta (3D sin techos) y exterior (todo)
@@ -255,7 +255,8 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
   }, [elegida, vista, refControles]);
 
   // primer impacto visible y por debajo del corte (el rayo no sabe del recorte)
-  const impacto = useCallback((e) => e.intersections.find((i) => visible(i.object) && (corte == null || i.point.y <= corte + 1e-3) && i.object.isMesh && !i.object.userData.ayuda), [corte]);
+  const impacto = useCallback((e) => e.intersections.find((i) => visible(i.object) && (corte == null || i.point.y <= corte + 1e-3) && i.object.isMesh && !i.object.userData.ayuda
+    && !tapaRayosX(i.point, e.camera.position)), [corte]);   // lo que está en velo (rayos X) se atraviesa
 
   // medir: superficies a las que se ajusta la medida y tolerancia del ajuste (30 px en pantalla, 30 cm como mínimo)
   const refModelo = useRef();
@@ -316,7 +317,8 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
       </Environment>
 
       <group ref={refModelo} onClick={pulsar} onPointerMove={mover}>
-        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} ocultos={ocultos} onMuebles={setMuebles} />
+        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} ocultos={ocultos} onMuebles={setMuebles}
+          rayosX={capas.rayosX && elegida && (vista === 'maqueta' || vista === 'exterior') ? elegida : null} />
       </group>
       {elegida && !paseo && <Resalte estancia={elegida} />}
       {capas.etiquetas && !paseo && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
@@ -328,7 +330,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
 export default function App() {
   const [datos, setDatos] = useState(null);
   const [vista, setVista] = useState('planta');
-  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, muebles: true, cajones: false });
+  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, muebles: true, cajones: false, rayosX: true });
   const [muebles, setMuebles] = useState([]);     // piezas de mobiliario del modelo (estancia y mueble)
   const [ocultos, setOcultos] = useState({});     // las que se han quitado en el filtro
   const [cortar, setCortar] = useState(true);
@@ -469,6 +471,9 @@ export default function App() {
               <div><dt>Medidas máximas</dt><dd>{fmt(caja.max.x - caja.min.x)} × {fmt(caja.max.z - caja.min.z)} m</dd></div>
               {elegida.nota && <div><dt>Nota</dt><dd>{elegida.nota}</dd></div>}
             </dl>
+            {(vista === 'maqueta' || vista === 'exterior') && (
+              <label className="rayos-x"><input type="checkbox" checked={capas.rayosX} onChange={(e) => setCapas({ ...capas, rayosX: e.target.checked })} /> Ver a través de lo que la tapa</label>
+            )}
             <p className="pista">El modelo incluye los umbrales de las puertas, por eso su superficie es algo mayor que la del plano.</p>
           </aside>
         )}
