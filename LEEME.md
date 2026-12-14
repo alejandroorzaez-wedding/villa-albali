@@ -6,7 +6,10 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 - **Vistas:** Planta (desde arriba, cortada a 1,20 m, con los muros en macizo), Maqueta 3D (sin techos) y Exterior.
 - **Ratón:** arrastrar para girar, botón derecho para desplazar, rueda para acercar. En planta solo gira sobre el eje vertical.
 - **Estancias:** la lista o un clic en el suelo lleva a la estancia y muestra su ficha (m² del plano y del modelo, altura libre).
-- **Medir:** dos clics; en planta la medida es horizontal. Esc para salir.
+- **Medir:** primer clic en el punto de partida y segundo hacia donde medir. La medida va siempre recta, de este a oeste o de
+  norte a sur (según hacia dónde se mueva el ratón), en horizontal a la altura del primer punto, y sus extremos se ajustan
+  a la pared más cercana (a menos de 30 px en pantalla, o 30 cm). Punto rojo: ajustado a una pared. Esc para salir.
+- **Suelo:** porcelánico Pamesa Nera Nogal 20x120 mate en toda la vivienda (suelo continuo, también cocina y baños).
 - **Corte:** el deslizador cambia la altura del corte horizontal (también en la maqueta).
 
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia

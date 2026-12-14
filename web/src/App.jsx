@@ -66,23 +66,76 @@ function Etiquetas({ datos, elegida, onElegir }) {
   ));
 }
 
-// Mediciones: segmentos con su longitud
-function Medidas({ medidas, actual }) {
-  const todas = actual ? [...medidas, actual] : medidas;
-  return todas.map((m, i) => {
-    if (m.length < 2) return (
-      <mesh key={i} position={m[0]}><sphereGeometry args={[0.03, 12, 12]} /><meshBasicMaterial color="#ff5a36" depthTest={false} /></mesh>
-    );
-    const [a, b] = m;
-    const mitad = a.clone().add(b).multiplyScalar(0.5);
-    return (
-      <group key={i}>
-        <Line points={[a, b]} color="#ff5a36" lineWidth={3} depthTest={false} renderOrder={5} />
-        {[a, b].map((p, k) => <mesh key={k} position={p} renderOrder={5}><sphereGeometry args={[0.03, 12, 12]} /><meshBasicMaterial color="#ff5a36" depthTest={false} /></mesh>)}
-        <Html position={mitad} center zIndexRange={[20, 10]}><div className="cota">{fmt(a.distanceTo(b))} m</div></Html>
-      </group>
-    );
-  });
+// ---------- Medir: siempre en recta (eje X o Y desde el primer punto), en horizontal y de pared a pared
+// Objetos que no cuentan como "pared" al ajustar la medida
+const NO_PARED = /^(Suelo_|Entorno|Puertas_hojas|Rodapie|Forjado|Falso_techo)/;
+const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+const normalMundo = (h) => h.face.normal.clone().transformDirection(h.object.matrixWorld);
+
+// Primer punto: a qué altura se mide (la del punto pulsado; si es el suelo, la línea va pegada a él
+// y el ajuste a la pared se busca 10 cm por encima, sobre el rodapié)
+function puntoInicial(hit, vista) {
+  const n = normalMundo(hit);
+  const suelo = vista === 'planta' || n.y > 0.7;
+  const p = hit.point.clone();
+  if (vista === 'planta') p.y = 0.02;
+  else if (suelo) p.y += 0.01;
+  return { p, h: suelo ? hit.point.y + 0.1 : hit.point.y };
+}
+
+// Segmento recto desde el primer punto hacia donde apunta el ratón, ajustado a las superficies cercanas
+function segmento(ini, punto, solidos, tol, rc) {
+  const dx = punto.x - ini.p.x; const dz = punto.z - ini.p.z;
+  if (Math.hypot(dx, dz) < 0.02) return null;
+  const enX = Math.abs(dx) >= Math.abs(dz);
+  const d = new THREE.Vector3(enX ? Math.sign(dx) : 0, 0, enX ? 0 : Math.sign(dz));
+  const o = new THREE.Vector3(ini.p.x, ini.h, ini.p.z);
+  const tiro = (desde, dir) => { rc.set(desde, dir); rc.near = 0; rc.far = 40; return rc.intersectObjects(solidos, false); };
+  const EPS = 0.002;
+  // hacia delante (las distancias, medidas desde o)
+  let delante = tiro(o.clone().addScaledVector(d, -EPS), d).map((h) => ({ t: h.distance - EPS, sale: normalMundo(h).dot(d) > 0 })).filter((h) => h.t > -EPS);
+  // principio: si el punto cae dentro de un muro, la cara del muro hacia donde se mide; si no, la pared que queda detrás
+  let tA = 0; let pegA = false;
+  if (delante.length && delante[0].sale && delante[0].t <= tol) { tA = delante[0].t; pegA = true; delante = delante.slice(1); }
+  else {
+    const atras = tiro(o.clone().addScaledVector(d, EPS), d.clone().negate())[0];
+    if (atras && atras.distance - EPS <= tol) { tA = -(atras.distance - EPS); pegA = true; }
+  }
+  // final: la superficie (en esa recta) más cercana a donde apunta el ratón
+  const objetivo = enX ? Math.abs(dx) : Math.abs(dz);
+  let tB = objetivo; let pegB = false; let mejor = tol;
+  for (const h of delante) {
+    if (h.t <= tA + 0.01) continue;
+    const e = Math.abs(h.t - objetivo);
+    if (e <= mejor) { mejor = e; tB = h.t; pegB = true; }
+  }
+  if (tB <= tA + 0.01) return null;
+  const y = ini.p.y;
+  const a = o.clone().addScaledVector(d, tA); a.y = y;
+  const b = o.clone().addScaledVector(d, tB); b.y = y;
+  return { a, b, pegado: [pegA, pegB] };
+}
+
+function Medidas({ medidas, actual, previa }) {
+  const bola = (p, ok, k) => (
+    <mesh key={k} position={p} renderOrder={5}><sphereGeometry args={[ok ? 0.035 : 0.025, 12, 12]} /><meshBasicMaterial color={ok ? '#ff5a36' : '#ffb39f'} depthTest={false} /></mesh>
+  );
+  const todas = previa ? [...medidas, { ...previa, previa: true }] : medidas;
+  return (
+    <>
+      {actual && !previa && bola(actual.p, true, 'inicio')}
+      {todas.map((m, i) => {
+        const mitad = m.a.clone().add(m.b).multiplyScalar(0.5);
+        return (
+          <group key={i}>
+            <Line points={[m.a, m.b]} color="#ff5a36" lineWidth={3} dashed={!!m.previa} dashSize={0.08} gapSize={0.05} depthTest={false} renderOrder={5} />
+            {bola(m.a, m.pegado[0], 'a')}{bola(m.b, m.pegado[1], 'b')}
+            <Html position={mitad} center zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}><div className="cota">{fmt(m.a.distanceTo(m.b))} m</div></Html>
+          </group>
+        );
+      })}
+    </>
+  );
 }
 
 // Brújula: el norte del edificio es -Z en three.js; gira con la cámara
@@ -103,7 +156,7 @@ function Brujula({ refFlecha }) {
   return null;
 }
 
-function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, refControles, refFlecha }) {
+function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha }) {
   const v = VISTAS[vista];
   const centro = useMemo(() => {
     const c = new THREE.Box3();
@@ -145,22 +198,39 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elegida, vista, refControles]);
 
+  // primer impacto visible y por debajo del corte (el rayo no sabe del recorte)
+  const impacto = useCallback((e) => e.intersections.find((i) => visible(i.object) && (corte == null || i.point.y <= corte + 1e-3) && i.object.isMesh && !i.object.userData.ayuda), [corte]);
+
+  // medir: superficies a las que se ajusta la medida y tolerancia del ajuste (30 px en pantalla, 30 cm como mínimo)
+  const refModelo = useRef();
+  const rc = useMemo(() => new THREE.Raycaster(), []);
+  const medirHasta = useCallback((punto) => {
+    const solidos = [];
+    refModelo.current?.traverse((o) => { if (o.isMesh && visible(o) && !NO_PARED.test(o.name)) solidos.push(o); });
+    const px = camara.isOrthographicCamera ? 1 / camara.zoom
+      : (2 * camara.position.distanceTo(actual.p) * Math.tan(THREE.MathUtils.degToRad(camara.fov) / 2)) / size.height;
+    return segmento(actual, punto, solidos, Math.min(1, Math.max(0.3, 30 * px)), rc);
+  }, [actual, camara, size, rc]);
+
   const pulsar = useCallback((e) => {
-    // primer impacto visible y por debajo del corte (el rayo no sabe del recorte)
-    const vis = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
-    const hit = e.intersections.find((i) => vis(i.object) && (corte == null || i.point.y <= corte + 1e-3) && i.object.isMesh && !i.object.userData.ayuda);
+    const hit = impacto(e);
     if (!hit) return;
     e.stopPropagation();
     if (medir) {
-      const p = hit.point.clone();
-      if (vista === 'planta') p.y = 0.02;
-      if (!actual) setActual([p]);
-      else { setMedidas((m) => [...m, [actual[0], p]]); setActual(null); }
+      if (!actual) { setActual(puntoInicial(hit, vista)); setPrevia(null); return; }
+      const m = medirHasta(hit.point);
+      if (m) { setMedidas((l) => [...l, m]); setActual(null); setPrevia(null); }
       return;
     }
     const est = estanciaEn(datos, hit.point);
     setElegida(est || null);
-  }, [medir, actual, corte, datos, vista, setActual, setMedidas, setElegida]);
+  }, [impacto, medir, actual, datos, vista, medirHasta, setActual, setPrevia, setMedidas, setElegida]);
+
+  const mover = useCallback((e) => {
+    if (!medir || !actual) return;
+    const hit = impacto(e);
+    if (hit) setPrevia(medirHasta(hit.point));
+  }, [impacto, medir, actual, medirHasta, setPrevia]);
 
   return (
     <>
@@ -183,12 +253,12 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
         <Lightformer intensity={0.4} position={[-14, 3, -7]} rotation-y={Math.PI / 2} scale={[20, 6, 1]} color="#fff4e6" />
       </Environment>
 
-      <group onClick={pulsar}>
+      <group ref={refModelo} onClick={pulsar} onPointerMove={mover}>
         <Modelo capas={{ ...capas, techos: capas.techos && v.techos }} corte={corte} />
       </group>
       {elegida && <Resalte estancia={elegida} />}
       {capas.etiquetas && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
-      <Medidas medidas={medidas} actual={actual} />
+      <Medidas medidas={medidas} actual={actual} previa={previa} />
     </>
   );
 }
@@ -203,6 +273,7 @@ export default function App() {
   const [medir, setMedir] = useState(false);
   const [medidas, setMedidas] = useState([]);
   const [actual, setActual] = useState(null);
+  const [previa, setPrevia] = useState(null);
   const refControles = useRef();
   const refFlecha = useRef();
 
@@ -213,7 +284,7 @@ export default function App() {
     if (v.corte != null) setAltura(v.corte);
   }, [vista]);
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') { setActual(null); setMedir(false); } };
+    const k = (e) => { if (e.key === 'Escape') { setActual(null); setPrevia(null); setMedir(false); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
@@ -226,11 +297,12 @@ export default function App() {
 
   return (
     <div className={`app${medir ? ' midiendo' : ''}`}>
-      <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}
+      {/* eventPrefix client: el puntero se calcula respecto al lienzo aunque el ratón pase por encima de una etiqueta */}
+      <Canvas shadows dpr={[1, 2]} eventPrefix="client" gl={{ antialias: true, localClippingEnabled: true }}
         onCreated={({ gl }) => { gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
         onPointerMissed={() => !medir && setElegida(null)}>
         <Suspense fallback={null}>
-          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, refControles, refFlecha }} />}
+          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha }} />}
         </Suspense>
       </Canvas>
 
@@ -284,10 +356,10 @@ export default function App() {
           <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
           <h2 className="sep">Medir</h2>
           <div className="botones">
-            <button aria-pressed={medir} onClick={() => { setMedir(!medir); setActual(null); }}>{medir ? 'Midiendo…' : 'Medir distancia'}</button>
-            <button disabled={!medidas.length && !actual} onClick={() => { setMedidas([]); setActual(null); }}>Borrar</button>
+            <button aria-pressed={medir} onClick={() => { setMedir(!medir); setActual(null); setPrevia(null); }}>{medir ? 'Midiendo…' : 'Medir distancia'}</button>
+            <button disabled={!medidas.length && !actual} onClick={() => { setMedidas([]); setActual(null); setPrevia(null); }}>Borrar</button>
           </div>
-          {medir && <p className="pista">Pulsa dos puntos del modelo. En planta, la medida es horizontal. Esc para salir.</p>}
+          {medir && <p className="pista">Pulsa el punto de partida y después hacia dónde medir. La medida va siempre recta (de este a oeste o de norte a sur), en horizontal a la altura del primer punto, y se ajusta a las paredes (punto rojo: ajustado). Esc para salir.</p>}
         </section>
 
         {elegida && (

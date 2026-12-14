@@ -47,12 +47,10 @@ function prepararMaterial(m) {
 function texturaSuelo(base, metros, giro, tinte, rugosidad = 0.35, relieve = 0.5) {
   return { base, metros, giro, tinte, rugosidad, relieve };
 }
-// Acabados (los mismos que en Unreal). Zonas de estar: porcelánico Pamesa Nera Nogal 20x120, mate;
-// la textura cubre 2,40 m (12 filas de tablas). Cocina, baños y terrazas: provisionales.
+// Acabados (los mismos que en Unreal). Suelo continuo en toda la vivienda: porcelánico Pamesa Nera Nogal 20x120, mate;
+// la textura cubre 2,40 m (12 filas de tablas). Terrazas: provisional.
 const SUELOS = {
-  VA_Suelo_madera_neutra: texturaSuelo('nera_nogal', 2.4, true, '#ffffff', 0.6, 1),
-  VA_Suelo_cocina_gris: texturaSuelo('baldosa_terrazo', 4.8, false, '#ebebe6'),
-  VA_Suelo_bano_gris: texturaSuelo('baldosa_terrazo', 2.4, false, '#d9d9d6'),
+  VA_Suelo_nera_nogal: texturaSuelo('nera_nogal', 2.4, true, '#ffffff', 0.6, 1),
   VA_Suelo_terraza: texturaSuelo('baldosa_terrazo', 4.8, false, '#9e9c94'),
 };
 
