@@ -23,6 +23,20 @@ function dentro([x, y], pol) {
   }
   return c;
 }
+// Un clic es pulsar y soltar casi en el mismo sitio, con un solo dedo o botón: al soltar después de girar, desplazar o
+// pellizcar no se elige nada (antes, al soltar sobre otra estancia, la elegía)
+const PULSACION = { activos: new Set(), x: 0, y: 0, movido: false };
+const pulsacionAbajo = (e) => {
+  if (PULSACION.activos.size === 0) Object.assign(PULSACION, { x: e.clientX, y: e.clientY, movido: false });
+  else PULSACION.movido = true;   // dos dedos: es un gesto, no un clic
+  PULSACION.activos.add(e.pointerId);
+};
+const pulsacionMueve = (e) => {
+  if (PULSACION.activos.has(e.pointerId) && Math.hypot(e.clientX - PULSACION.x, e.clientY - PULSACION.y) > (e.pointerType === 'mouse' ? 5 : 10)) PULSACION.movido = true;
+};
+const pulsacionArriba = (e) => PULSACION.activos.delete(e.pointerId);
+const esClic = () => !PULSACION.movido;
+
 const estanciaEn = (datos, p) => datos.estancias.find((e) => e.poligonos_xy.some((pol) => dentro([p.x, -p.z], pol)));
 const cajaDe = (e) => {
   const [a, b] = e.caja_m;
@@ -270,7 +284,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
   }, [actual, camara, size, rc]);
 
   const pulsar = useCallback((e) => {
-    if (paseo) return;
+    if (paseo || !esClic()) return;
     const hit = impacto(e);
     if (!hit) return;
     e.stopPropagation();
@@ -373,7 +387,8 @@ export default function App() {
       {/* eventPrefix client: el puntero se calcula respecto al lienzo aunque el ratón pase por encima de una etiqueta */}
       <Canvas shadows dpr={[1, 2]} eventPrefix="client" gl={{ antialias: true, localClippingEnabled: true }}
         onCreated={({ gl }) => { if (import.meta.env.DEV) window.__gl = gl; gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
-        onPointerMissed={() => !medir && !paseo && setElegida(null)}>
+        onPointerMissed={() => esClic() && !medir && !paseo && setElegida(null)}
+        onPointerDown={pulsacionAbajo} onPointerMove={pulsacionMueve} onPointerUp={pulsacionArriba} onPointerCancel={pulsacionArriba}>
         <Suspense fallback={null}>
           {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }} />}
         </Suspense>
