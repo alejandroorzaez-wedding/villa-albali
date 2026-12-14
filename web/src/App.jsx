@@ -3,12 +3,14 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Environment, Html, Lightformer, Line, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import Modelo, { RUTA_DATOS, aThree } from './Modelo.jsx';
+import { Joystick, Paseo } from './Paseo.jsx';
 
 // Vistas: planta (ortogonal desde arriba, cortada), maqueta (3D sin techos) y exterior (todo)
 const VISTAS = {
   planta: { etiqueta: 'Planta', corte: 1.2, techos: false },
   maqueta: { etiqueta: 'Maqueta 3D', corte: null, techos: false },
   exterior: { etiqueta: 'Exterior', corte: null, techos: true },
+  paseo: { etiqueta: 'Paseo', corte: null, techos: true },
 };
 const fmt = (n, d = 2) => n.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -161,8 +163,9 @@ function Brujula({ refFlecha }) {
   return null;
 }
 
-function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha }) {
+function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando }) {
   const v = VISTAS[vista];
+  const paseo = vista === 'paseo';
   const centro = useMemo(() => {
     const c = new THREE.Box3();
     datos.estancias.forEach((e) => c.union(cajaDe(e)));
@@ -218,6 +221,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
   }, [actual, camara, size, rc]);
 
   const pulsar = useCallback((e) => {
+    if (paseo) return;
     const hit = impacto(e);
     if (!hit) return;
     e.stopPropagation();
@@ -229,7 +233,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
     }
     const est = estanciaEn(datos, hit.point);
     setElegida(est || null);
-  }, [impacto, medir, actual, datos, vista, medirHasta, setActual, setPrevia, setMedidas, setElegida]);
+  }, [paseo, impacto, medir, actual, datos, vista, medirHasta, setActual, setPrevia, setMedidas, setElegida]);
 
   const mover = useCallback((e) => {
     if (!medir || !actual) return;
@@ -239,15 +243,20 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
 
   return (
     <>
-      {vista === 'planta'
-        ? <OrthographicCamera makeDefault position={[0, 30, 0]} zoom={40} near={0.1} far={200} />
-        : <PerspectiveCamera makeDefault position={[10, 12, 6]} fov={40} near={0.05} far={400} />}
-      <CameraControls key={camara.uuid} camera={camara} ref={refControles} makeDefault
-        minPolarAngle={vista === 'planta' ? 0 : 0.05} maxPolarAngle={vista === 'planta' ? 0 : Math.PI / 2 - 0.02}
-        minDistance={1} maxDistance={80} minZoom={8} maxZoom={400} dollyToCursor smoothTime={0.35} />
+      {paseo
+        ? <Paseo {...{ datos, refModelo, elegida, salto, refPose, refMando }} />
+        : vista === 'planta'
+          ? <OrthographicCamera makeDefault position={[0, 30, 0]} zoom={40} near={0.1} far={200} />
+          : <PerspectiveCamera makeDefault position={[10, 12, 6]} fov={40} near={0.05} far={400} />}
+      {!paseo && (
+        <CameraControls key={camara.uuid} camera={camara} ref={refControles} makeDefault
+          minPolarAngle={vista === 'planta' ? 0 : 0.05} maxPolarAngle={vista === 'planta' ? 0 : Math.PI / 2 - 0.02}
+          minDistance={1} maxDistance={80} minZoom={8} maxZoom={400} dollyToCursor smoothTime={0.35} />
+      )}
       <Brujula refFlecha={refFlecha} />
 
-      <hemisphereLight args={['#f2f6ff', '#9a8f80', 1.1]} />
+      {/* en el paseo, el color "de abajo" ilumina los techos: más claro para que no queden pardos */}
+      <hemisphereLight args={['#f2f6ff', paseo ? '#d6cfc4' : '#9a8f80', paseo ? 1.25 : 1.1]} />
       <ambientLight intensity={0.25} />
       <directionalLight position={sol} target-position={centro.getCenter(new THREE.Vector3())} intensity={2.4} castShadow
         shadow-mapSize={[4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.02}
@@ -259,11 +268,11 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
       </Environment>
 
       <group ref={refModelo} onClick={pulsar} onPointerMove={mover}>
-        <Modelo capas={{ ...capas, techos: capas.techos && v.techos }} corte={corte} />
+        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} />
       </group>
-      {elegida && <Resalte estancia={elegida} />}
-      {capas.etiquetas && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
-      <Medidas medidas={medidas} actual={actual} previa={previa} />
+      {elegida && !paseo && <Resalte estancia={elegida} />}
+      {capas.etiquetas && !paseo && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
+      {!paseo && <Medidas medidas={medidas} actual={actual} previa={previa} />}
     </>
   );
 }
@@ -279,14 +288,21 @@ export default function App() {
   const [medidas, setMedidas] = useState([]);
   const [actual, setActual] = useState(null);
   const [previa, setPrevia] = useState(null);
+  const [salto, setSalto] = useState(0);
   const refControles = useRef();
   const refFlecha = useRef();
+  const refPose = useRef(null);
+  const refMando = useRef({ x: 0, y: 0 });
+  const paseo = vista === 'paseo';
+  const tactil = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
+  const irA = (e) => { setElegida(e); setSalto((n) => n + 1); };
 
   useEffect(() => { fetch(RUTA_DATOS).then((r) => r.json()).then(setDatos); }, []);
   useEffect(() => {
     const v = VISTAS[vista];
     setCortar(v.corte != null);
     if (v.corte != null) setAltura(v.corte);
+    if (vista === 'paseo') { setMedir(false); setActual(null); setPrevia(null); }
   }, [vista]);
   useEffect(() => {
     const k = (e) => { if (e.key === 'Escape') { setActual(null); setPrevia(null); setMedir(false); } };
@@ -301,13 +317,13 @@ export default function App() {
   const caja = elegida ? cajaDe(elegida) : null;
 
   return (
-    <div className={`app${medir ? ' midiendo' : ''}`}>
+    <div className={`app${medir ? ' midiendo' : ''}${paseo ? ' paseo' : ''}`}>
       {/* eventPrefix client: el puntero se calcula respecto al lienzo aunque el ratón pase por encima de una etiqueta */}
       <Canvas shadows dpr={[1, 2]} eventPrefix="client" gl={{ antialias: true, localClippingEnabled: true }}
         onCreated={({ gl }) => { gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
-        onPointerMissed={() => !medir && setElegida(null)}>
+        onPointerMissed={() => !medir && !paseo && setElegida(null)}>
         <Suspense fallback={null}>
-          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha }} />}
+          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando }} />}
         </Suspense>
       </Canvas>
 
@@ -328,7 +344,7 @@ export default function App() {
           <ul>
             {interiores.map((e) => (
               <li key={e.id}>
-                <button aria-pressed={elegida?.id === e.id} onClick={() => setElegida(e)}>
+                <button aria-pressed={elegida?.id === e.id} onClick={() => irA(e)}>
                   <span>{e.nombre}</span><span className="m2">{fmt(e.m2_plano)} m²</span>
                 </button>
               </li>
@@ -338,7 +354,7 @@ export default function App() {
           <ul>
             {exteriores.map((e) => (
               <li key={e.id}>
-                <button aria-pressed={elegida?.id === e.id} onClick={() => setElegida(e)}>
+                <button aria-pressed={elegida?.id === e.id} onClick={() => irA(e)}>
                   <span>{e.nombre}</span><span className="m2">{fmt(e.m2_plano)} m²</span>
                 </button>
               </li>
@@ -346,6 +362,29 @@ export default function App() {
           </ul>
         </section>
 
+        {paseo && datos && (
+          <div className="ir-a panel">
+            <label>
+              <span>Ir a</span>
+              <select value={elegida?.id ?? ''} onChange={(ev) => irA(datos.estancias.find((x) => x.id === ev.target.value) || null)}>
+                <option value="" disabled>Elige una estancia…</option>
+                {datos.estancias.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+            </label>
+            <p className="pista">Arrastra para mirar y usa el joystick para andar.</p>
+          </div>
+        )}
+
+        {paseo ? (
+          <section className="herramientas panel">
+            <h2>Paseo</h2>
+            {tactil
+              ? <p className="pista">Arrastra con el dedo para mirar y usa el joystick para andar.</p>
+              : <p className="pista">Arrastra con el ratón para mirar. Anda con W A S D o con las flechas (Mayús para ir más rápido). Elige una estancia en la lista para ir a ella.</p>}
+            <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
+            <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
+          </section>
+        ) : (
         <section className="herramientas panel">
           <h2>Ver</h2>
           <label><input type="checkbox" checked={cortar} onChange={(e) => setCortar(e.target.checked)} /> Corte horizontal</label>
@@ -366,6 +405,7 @@ export default function App() {
           </div>
           {medir && <p className="pista">Pulsa el punto de partida y después hacia dónde medir. La medida va siempre recta (de este a oeste o de norte a sur), en horizontal a la altura del primer punto, y se ajusta a las paredes (punto rojo: ajustado). Esc para salir.</p>}
         </section>
+        )}
 
         {elegida && (
           <aside className="ficha panel">
@@ -383,6 +423,7 @@ export default function App() {
 
         <div className="brujula" title="Norte"><div ref={refFlecha} className="flecha"><span>N</span></div></div>
       </div>
+      {paseo && tactil && <Joystick refMando={refMando} />}
       {!datos && <div className="cargando">Cargando el modelo…</div>}
     </div>
   );

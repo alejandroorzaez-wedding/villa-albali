@@ -21,6 +21,8 @@ export const nombreLimpio = (n) => n.replace(/\.\d{3}$/, '');
 // Plano de corte horizontal compartido por todos los materiales del modelo (y <= altura)
 export const PLANO_CORTE = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
 const POCHE = new THREE.Color('#3b4048');
+// El macizo solo hace falta con corte; sin corte (maqueta, paseo) las caras traseras se pintan normal y no asoman en las aristas
+const POCHE_ACTIVO = { value: 1 };
 const NL = String.fromCharCode(10);
 
 // Las caras traseras (el interior de los muros que deja ver el corte) se pintan de gris oscuro, como el macizo de un plano.
@@ -35,10 +37,11 @@ function prepararMaterial(m) {
   m.clipShadows = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uPoche = { value: POCHE };
+    sh.uniforms.uPocheActivo = POCHE_ACTIVO;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', ['#include <common>', 'uniform vec3 uPoche;'].join(NL))
+      .replace('#include <common>', ['#include <common>', 'uniform vec3 uPoche;', 'uniform float uPocheActivo;'].join(NL))
       // la cara inferior del muro coincide con la superior del forjado: el macizo se adelanta un poco para ganar
-      .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>', 'gl_FragDepth = gl_FrontFacing ? gl_FragCoord.z : gl_FragCoord.z - (isOrthographic ? 2e-5 : 3e-7);', 'if (!gl_FrontFacing) { gl_FragColor = vec4(uPoche, 1.0); return; }'].join(NL));
+      .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>', 'bool macizo = !gl_FrontFacing && uPocheActivo > 0.5;', 'gl_FragDepth = macizo ? gl_FragCoord.z - (isOrthographic ? 2e-5 : 3e-7) : gl_FragCoord.z;', 'if (macizo) { gl_FragColor = vec4(uPoche, 1.0); return; }'].join(NL));
   };
   m.customProgramCacheKey = () => 'poche';
   m.needsUpdate = true;
@@ -113,6 +116,7 @@ export default function Modelo({ capas, corte }) {
   // Altura del corte (sin corte: plano muy alto)
   useEffect(() => {
     PLANO_CORTE.constant = corte == null ? 100 : corte;
+    POCHE_ACTIVO.value = corte == null ? 0 : 1;
   }, [corte]);
 
   return <primitive object={scene} />;

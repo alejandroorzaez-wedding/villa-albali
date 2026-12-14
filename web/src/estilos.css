@@ -96,3 +96,19 @@ button { font: inherit; color: inherit; }
 
 /* midiendo: las etiquetas de las estancias no capturan el ratón */
 .midiendo .etiqueta { pointer-events: none; opacity: 0.75; }
+
+/* paseo en primera persona */
+.vistas button { min-width: 0; }
+.ir-a { display: none; }
+.joystick { position: absolute; z-index: 12; left: 24px; bottom: 28px; width: 124px; height: 124px; border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--borde); touch-action: none;
+  display: grid; place-items: center; box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); }
+.joystick .pomo { width: 52px; height: 52px; border-radius: 50%; background: var(--acento); opacity: 0.85; pointer-events: none; }
+@media (max-width: 600px) {
+  .paseo .estancias, .paseo .herramientas, .paseo .ficha { display: none; }
+  .paseo .ir-a { display: block; grid-area: 3 / 1 / 4 / 3; align-self: start; padding: 8px 10px; pointer-events: auto; }
+  .ir-a label { display: flex; align-items: center; gap: 8px; }
+  .ir-a span { color: var(--suave); }
+  .ir-a .pista { margin: 6px 0 0; }
+  .ir-a select { flex: 1; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--borde); background: transparent; color: inherit; }
+}
