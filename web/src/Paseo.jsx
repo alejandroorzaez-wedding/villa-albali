@@ -135,7 +135,8 @@ export function Paseo({ datos, refModelo, elegida, salto, refPose, refMando }) {
     return () => { window.removeEventListener('keydown', abajo); window.removeEventListener('keyup', arriba); window.removeEventListener('blur', fuera); t.clear(); };
   }, []);
 
-  // Mirar: arrastrar con el ratón o el dedo (como en Street View: se "agarra" la imagen)
+  // Mirar arrastrando. Con el ratón, como en un juego: a la derecha se mira a la derecha y hacia abajo se mira abajo
+  // (lo pidió Alex). Con el dedo, como en Street View: se "agarra" la imagen
   useEffect(() => {
     const el = gl.domElement;
     el.style.touchAction = 'none';
@@ -149,7 +150,7 @@ export function Paseo({ datos, refModelo, elegida, salto, refPose, refMando }) {
     };
     const mueve = (e) => {
       if (e.pointerId !== id || !st.current) return;
-      const k = e.pointerType === 'mouse' ? 0.004 : 0.006;
+      const k = e.pointerType === 'mouse' ? -0.004 : 0.006;
       st.current.yaw += (e.clientX - lx) * k;
       st.current.pitch = recortar(st.current.pitch + (e.clientY - ly) * k, -1.3, 1.3);
       lx = e.clientX; ly = e.clientY;

@@ -5,7 +5,7 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 - **Abrir:** doble clic en `web/abrir_visor.bat` (arranca en http://localhost:5181 y abre el navegador).
 - **Vistas:** Planta (desde arriba, cortada a 1,20 m, con los muros en macizo), Maqueta 3D (sin techos) Exterior y Paseo.
 - **Paseo:** recorrido en primera persona a 1,65 m de altura, con techos y una luz por estancia. En el ordenador se mira
-  arrastrando con el ratón y se anda con W A S D o las flechas (Mayús para ir más rápido); en el móvil, arrastrando con el
+  arrastrando con el ratón (como en un juego: a la derecha, mira a la derecha) y se anda con W A S D o las flechas (Mayús para ir más rápido); en el móvil, arrastrando con el
   dedo y con el joystick. No se atraviesan paredes, armarios ni barandillas, y se puede salir a la terraza y al tendedero.
   Elegir una estancia en la lista lleva a ella.
 - **Ratón:** arrastrar para girar, botón derecho para desplazar, rueda para acercar. En planta solo gira sobre el eje vertical.
