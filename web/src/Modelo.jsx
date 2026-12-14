@@ -17,6 +17,7 @@ export const CAPAS = {
   entorno: ['Entorno_suelo', 'Entorno_planta_inferior'],
 };
 export const nombreLimpio = (n) => n.replace(/\.\d{3}$/, '');
+export const claveMueble = (d) => `${d.estancia}|${d.mueble}`;
 
 // Plano de corte horizontal compartido por todos los materiales del modelo (y <= altura)
 export const PLANO_CORTE = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
@@ -64,7 +65,7 @@ const CON_UV = {
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
 const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9' };
 
-export default function Modelo({ capas, corte }) {
+export default function Modelo({ capas, corte, ocultos, onMuebles }) {
   const { scene } = useGLTF(RUTA_GLB);
   const tex = useTexture({
     nera_nogal: `${BASE}texturas/nera_nogal_color.jpg`,
@@ -124,15 +125,29 @@ export default function Modelo({ capas, corte }) {
     return porNombre;
   }, [scene, tex]);
 
+  // Muebles (03_cocina.py): cada pieza trae "estancia" y "mueble"; la lista va al panel para poder ocultarlos
+  const muebles = useMemo(() => Object.values(objetos).filter((o) => o.userData.mueble), [objetos]);
+  useEffect(() => {
+    const lista = new Map();
+    for (const o of muebles) {
+      const clave = claveMueble(o.userData);
+      if (!lista.has(clave)) lista.set(clave, { clave, estancia: o.userData.estancia, mueble: o.userData.mueble });
+    }
+    onMuebles?.([...lista.values()]);
+  }, [muebles, onMuebles]);
+
   // Capas visibles
   useEffect(() => {
     for (const [capa, nombres] of Object.entries(CAPAS)) {
       for (const n of nombres) if (objetos[n]) objetos[n].visible = !!capas[capa];
     }
-    // bajos de la cocina: con puertas o con cajones (03_cocina.py exporta los dos juegos de frentes)
-    if (objetos.Cocina_bajos_puertas) objetos.Cocina_bajos_puertas.visible = !capas.cajones;
-    if (objetos.Cocina_bajos_cajones) objetos.Cocina_bajos_cajones.visible = !!capas.cajones;
-  }, [capas, objetos]);
+    // muebles: todos, los que no se hayan quitado del filtro y, de los bajos de la cocina, el juego elegido (puertas o cajones)
+    for (const o of muebles) {
+      const variante = o.userData.variante_bajos;
+      o.visible = capas.muebles !== false && !ocultos?.[claveMueble(o.userData)]
+        && (!variante || variante === (capas.cajones ? 'cajones' : 'puertas'));
+    }
+  }, [capas, objetos, muebles, ocultos]);
 
   // Altura del corte (sin corte: plano muy alto)
   useEffect(() => {

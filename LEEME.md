@@ -14,11 +14,13 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
   norte a sur (según hacia dónde se mueva el ratón), en horizontal a la altura del primer punto, y sus extremos se ajustan
   a la pared más cercana (a menos de 30 px en pantalla, o 30 cm). Punto rojo: ajustado a una pared. Esc para salir.
 - **Suelo:** porcelánico Pamesa Nera Nogal 20x120 mate en toda la vivienda (suelo continuo, también cocina y baños).
-- **Cocina:** muebles de `03_cocina.py` (Blender). Pared de la encimera: bajos y altos hasta el techo en roble claro,
-  encimera y frontal de piedra blanca, fregadero, lavavajillas de inox y placa con extractor, y tira de LED bajo los altos.
-  Enfrente: torre de horno y microondas, nevera americana Samsung (91 x 178 x 72 cm) con altillo y remate blanco.
-  El panel "Bajos de la cocina" cambia los frentes de los bajos entre puertas y cajones (el modelo trae los dos juegos).
-  Texturas de `textura_cocina.py` (proyecto de Unreal): `roble_cocina` y `encimera_blanca`, sobre las UV del modelo en metros.
+- **Cocina:** muebles de `03_cocina.py` (Blender). Pared de la encimera: altos hasta el techo en roble claro, bajos en
+  beige, encimera y frontal de piedra blanca, placa de 60 cm junto a la fachada (con grupo filtrante en el alto),
+  lavavajillas de inox y fregadero hacia la puerta, y tira de LED bajo los altos. Enfrente: torre de horno y microondas,
+  nevera americana Samsung (91 x 178 x 72 cm) con altillo y remate blanco. Puerta corredera por el lado del recibidor.
+  Tendedero: lavadora secadora a la derecha según se sale. Texturas de `textura_cocina.py` (proyecto de Unreal).
+- **Muebles:** el panel deja quitarlos todos ("Ver muebles") o elegir cuáles (por estancia, según las propiedades
+  `estancia` y `mueble` de cada objeto de Blender), y cambiar los bajos de la cocina entre puertas y cajones.
 - **Corte:** el deslizador cambia la altura del corte horizontal (también en la maqueta).
 
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia

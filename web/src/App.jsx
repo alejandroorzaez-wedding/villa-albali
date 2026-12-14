@@ -163,6 +163,41 @@ function Brujula({ refFlecha }) {
   return null;
 }
 
+// Muebles: verlos o no, elegir cuáles (por estancia) y, en la cocina, los bajos con puertas o con cajones
+function PanelMuebles({ datos, muebles, capas, setCapas, ocultos, setOcultos }) {
+  if (!muebles.length) return null;
+  const nombre = (id) => datos?.estancias.find((e) => e.id === id)?.nombre ?? id;
+  const porEstancia = {};
+  for (const m of muebles) (porEstancia[m.estancia] ??= []).push(m);
+  const quitados = muebles.filter((m) => ocultos[m.clave]).length;
+  return (
+    <>
+      <h2 className="sep">Muebles</h2>
+      <label><input type="checkbox" checked={capas.muebles} onChange={(e) => setCapas({ ...capas, muebles: e.target.checked })} /> Ver muebles</label>
+      {capas.muebles && (
+        <details className="filtro-muebles">
+          <summary>Elegir cuáles{quitados ? ` (${quitados} ${quitados === 1 ? 'oculto' : 'ocultos'})` : ''}</summary>
+          {Object.entries(porEstancia).map(([est, lista]) => (
+            <fieldset key={est}>
+              <legend>{nombre(est)}</legend>
+              {lista.map((m) => (
+                <label key={m.clave}>
+                  <input type="checkbox" checked={!ocultos[m.clave]} onChange={(e) => setOcultos({ ...ocultos, [m.clave]: !e.target.checked })} /> {m.mueble}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          <div className="botones">
+            <button onClick={() => setOcultos({})} disabled={!quitados}>Ver todos</button>
+            <button onClick={() => setOcultos(Object.fromEntries(muebles.map((m) => [m.clave, true])))} disabled={quitados === muebles.length}>Ninguno</button>
+          </div>
+        </details>
+      )}
+      {capas.muebles && muebles.some((m) => m.mueble === 'Muebles bajos' && !ocultos[m.clave]) && <BajosCocina capas={capas} setCapas={setCapas} />}
+    </>
+  );
+}
+
 // Alex aún no ha decidido los bajos de la cocina: el modelo trae los dos juegos de frentes
 function BajosCocina({ capas, setCapas }) {
   return (
@@ -176,7 +211,7 @@ function BajosCocina({ capas, setCapas }) {
   );
 }
 
-function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando }) {
+function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }) {
   const v = VISTAS[vista];
   const paseo = vista === 'paseo';
   const centro = useMemo(() => {
@@ -281,7 +316,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
       </Environment>
 
       <group ref={refModelo} onClick={pulsar} onPointerMove={mover}>
-        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} />
+        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} ocultos={ocultos} onMuebles={setMuebles} />
       </group>
       {elegida && !paseo && <Resalte estancia={elegida} />}
       {capas.etiquetas && !paseo && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
@@ -293,7 +328,9 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
 export default function App() {
   const [datos, setDatos] = useState(null);
   const [vista, setVista] = useState('planta');
-  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, cajones: false });
+  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, muebles: true, cajones: false });
+  const [muebles, setMuebles] = useState([]);     // piezas de mobiliario del modelo (estancia y mueble)
+  const [ocultos, setOcultos] = useState({});     // las que se han quitado en el filtro
   const [cortar, setCortar] = useState(true);
   const [altura, setAltura] = useState(1.2);
   const [elegida, setElegida] = useState(null);
@@ -336,7 +373,7 @@ export default function App() {
         onCreated={({ gl }) => { gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
         onPointerMissed={() => !medir && !paseo && setElegida(null)}>
         <Suspense fallback={null}>
-          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando }} />}
+          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }} />}
         </Suspense>
       </Canvas>
 
@@ -396,7 +433,7 @@ export default function App() {
               : <p className="pista">Arrastra con el ratón para mirar. Anda con W A S D o con las flechas (Mayús para ir más rápido). Elige una estancia en la lista para ir a ella.</p>}
             <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
             <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
-            <BajosCocina capas={capas} setCapas={setCapas} />
+            <PanelMuebles {...{ datos, muebles, capas, setCapas, ocultos, setOcultos }} />
           </section>
         ) : (
         <section className="herramientas panel">
@@ -412,7 +449,7 @@ export default function App() {
           <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
           <label><input type="checkbox" checked={capas.etiquetas} onChange={(e) => setCapas({ ...capas, etiquetas: e.target.checked })} /> Nombres y m²</label>
           <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
-          <BajosCocina capas={capas} setCapas={setCapas} />
+          <PanelMuebles {...{ datos, muebles, capas, setCapas, ocultos, setOcultos }} />
           <h2 className="sep">Medir</h2>
           <div className="botones">
             <button aria-pressed={medir} onClick={() => { setMedir(!medir); setActual(null); setPrevia(null); }}>{medir ? 'Midiendo…' : 'Medir distancia'}</button>
