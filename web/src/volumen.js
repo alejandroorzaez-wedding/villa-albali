@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // pared de al lado, y cuanto más cerca está, más se oscurece. No cuesta casi nada por fotograma, también en el móvil.
 const C = 0.08;        // lado de la celda (m)
 const LEJOS = 0.8;     // distancia máxima que se guarda
-const NO = /^(Entorno|Contexto_|Ventanas_vidrio|Terraza_barandilla|Salon_visillos|Salon_lamparas|Mecanismos_|Rodapie|Cocina_downlights|Puertas_herrajes|Forjado_suelo)|tiradores/;
+const NO = /^(Entorno|Contexto_|Puerta_cocina_vidrio|Ventanas_vidrio|Terraza_barandilla|Salon_visillos|Salon_lamparas|Mecanismos_|Rodapie|Cocina_downlights|Puertas_herrajes|Forjado_suelo)|tiradores/;
 
 const vacia = () => { const t = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1); t.format = THREE.RedFormat; t.needsUpdate = true; return t; };
 export const VOL = {

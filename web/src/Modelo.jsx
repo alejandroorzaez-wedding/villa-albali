@@ -205,6 +205,12 @@ export default function Modelo({ techos, corte, ocultos, onMuebles, rayosX }) {
         scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
         return;
       }
+      if (m.name === 'VA_Vidrio_translucido') {   // corredera de la cocina: cristal mate, se intuye lo de detrás
+        const v = new THREE.MeshStandardMaterial({ name: m.name, color: '#eef3f3', roughness: 0.6, metalness: 0, transparent: true, opacity: 0.72, depthWrite: false });
+        v.clippingPlanes = [PLANO_CORTE];
+        scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
+        return;
+      }
       if (m.name.includes('Vidrio')) {
         const v = new THREE.MeshPhysicalMaterial({ name: m.name, color: '#cfe3ea', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
         v.clippingPlanes = [PLANO_CORTE];
