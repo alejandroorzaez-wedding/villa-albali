@@ -148,13 +148,14 @@ const SUELOS = {
 // Mobiliario (03_cocina.py): texturas sobre las UV del modelo, que van en metros (la veta de la madera, vertical en los frentes)
 const CON_UV = {
   VA_Madera_cocina: texturaSuelo('roble_cocina', 1, false, '#ffffff', 0.55, 0.4),
+  VA_Nogal_eket: texturaSuelo('nogal_eket', 1, false, '#ffffff', 0.5, 0.4),   // mueble de la tele (06_salon.py)
   VA_Encimera_piedra: texturaSuelo('encimera_blanca', 1.5, false, '#ffffff', 0.22, 0.25),
   // azulejo de ducha y bañera (04_banos.py): 1 unidad de UV = el paño entero de la textura (1,80 x 0,90 m)
   VA_Azulejo_liso: texturaSuelo('azulejo_liso', 1, false, '#ffffff', 0.4, 0.5),
   VA_Azulejo_rayado: texturaSuelo('azulejo_rayado', 1, false, '#ffffff', 0.45, 1),
 };
 // Color medio de cada textura (el que se ve mientras llega la textura)
-const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', encimera_blanca: '#ebeae6', azulejo_liso: '#e5ded0', azulejo_rayado: '#e9e2d6' };
+const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', nogal_eket: '#7a5840', encimera_blanca: '#ebeae6', azulejo_liso: '#e5ded0', azulejo_rayado: '#e9e2d6' };
 
 // Texturas (WebP, npm run texturas): se piden en cuanto llega el modelo y se decodifican fuera del hilo principal
 // (ImageBitmap), así la página no se queda congelada al prepararlas. El modelo se enseña en cuanto llega, con el color
@@ -195,6 +196,12 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
       o.receiveShadow = true;
       if (hechos.has(m)) return;
       hechos.add(m);
+      if (m.name === 'VA_Vidrio_bombilla') {   // bombilla Hue encendida a 2200 K
+        const v = new THREE.MeshBasicMaterial({ name: m.name, color: '#ffa550', transparent: true, opacity: 0.6, depthWrite: false });
+        v.clippingPlanes = [PLANO_CORTE];
+        scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
+        return;
+      }
       if (m.name.includes('Vidrio')) {
         const v = new THREE.MeshPhysicalMaterial({ name: m.name, color: '#cfe3ea', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
         v.clippingPlanes = [PLANO_CORTE];

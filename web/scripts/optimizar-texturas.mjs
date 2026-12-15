@@ -14,6 +14,7 @@ const AJUSTES = {
   baldosa_terrazo_color: [768, 75],  // terrazas (provisional): se ven sobre todo desde dentro
   baldosa_terrazo_normal: [512, 85],
   roble_cocina_normal: [1024, 85],
+  nogal_eket_normal: [512, 85],
   encimera_blanca_color: [1024, 78],
   encimera_blanca_normal: [512, 85],
 };

@@ -35,8 +35,9 @@ a `web/public/modelo` cada vez que arranca.
 armario del dormitorio principal con tres hojas, celosía de tubo 50x20 con paño de 1,20 m. Baños en `04_banos.py` y mecanismos,
 termostatos, portero, registro, grifo y luz de terraza y downlights en `05_instalaciones.py` (posiciones aproximadas: no hay plano
 de electricidad). Azulejo Cromat Marfil solo en ducha y bañera; el rayado va en la pared ancha y el liso en el resto (`RAYADO_EN`).
-Salón-comedor en `06_salon.py` (15/12): sofá Natuzzi Klaus de 2,65 m, tele de 75" enfrente y mesa Tofteryd; el resto (mueble de la
-tele, panel de lamas, mesa redonda, sillas, lámparas y visillos) está modelado a ojo a partir del tour virtual de Twinmotion de Alex.
+Salón-comedor en `06_salon.py` (15/12): sofá Natuzzi Klaus de 2,65 m, tele de 75" enfrente y mesa Tofteryd; de IKEA, con las medidas
+de su web: 4 EKET multimedia en nogal (2,80 m), 2 lámparas Jakobsbyn/Jällby con Hue de globo a 2200 K y mesa auxiliar Holmerud. El resto
+(panel de lamas, mesa redonda, sillas y visillos) está modelado a ojo a partir del tour virtual de Twinmotion de Alex.
 Todo se genera sin abrir Blender con `scripts/generar.py -- exportar guardar`.
 
 **Texturas:** las fuentes en JPG están en `web/texturas` (las escriben los scripts `textura_*.py` del proyecto de Unreal).
