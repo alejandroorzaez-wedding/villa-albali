@@ -31,6 +31,12 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia
 a `web/public/modelo` cada vez que arranca.
 
+**Memoria de calidades (15/12):** ventanas de PVC gris mate de 1,20 m de alto con persiana, paredes y carpintería en RAL 9010,
+armario del dormitorio principal con tres hojas, celosía de tubo 50x20 con paño de 1,20 m. Baños en `04_banos.py` y mecanismos,
+termostatos, portero, registro, grifo y luz de terraza y downlights en `05_instalaciones.py` (posiciones aproximadas: no hay plano
+de electricidad). Azulejo Cromat Marfil solo en ducha y bañera; `RAYADO_EN` decide en qué paños va el rayado (provisional).
+Todo se genera sin abrir Blender con `scripts/generar.py -- exportar guardar`.
+
 **Texturas:** las fuentes en JPG están en `web/texturas` (las escriben los scripts `textura_*.py` del proyecto de Unreal).
 `npm run texturas` las pasa a WebP en `web/public/texturas`, cada una al tamaño que hace falta en pantalla
 (`scripts/optimizar-texturas.mjs`). Hay que volver a ejecutarlo cuando cambia una textura.

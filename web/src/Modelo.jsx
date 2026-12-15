@@ -149,9 +149,12 @@ const SUELOS = {
 const CON_UV = {
   VA_Madera_cocina: texturaSuelo('roble_cocina', 1, false, '#ffffff', 0.55, 0.4),
   VA_Encimera_piedra: texturaSuelo('encimera_blanca', 1.5, false, '#ffffff', 0.22, 0.25),
+  // azulejo de ducha y bañera (04_banos.py): 1 unidad de UV = el paño entero de la textura (1,80 x 0,90 m)
+  VA_Azulejo_liso: texturaSuelo('azulejo_liso', 1, false, '#ffffff', 0.4, 0.5),
+  VA_Azulejo_rayado: texturaSuelo('azulejo_rayado', 1, false, '#ffffff', 0.45, 1),
 };
 // Color medio de cada textura (el que se ve mientras llega la textura)
-const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', encimera_blanca: '#ebeae6' };
+const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', encimera_blanca: '#ebeae6', azulejo_liso: '#e5ded0', azulejo_rayado: '#e9e2d6' };
 
 // Texturas (WebP, npm run texturas): se piden en cuanto llega el modelo y se decodifican fuera del hilo principal
 // (ImageBitmap), así la página no se queda congelada al prepararlas. El modelo se enseña en cuanto llega, con el color
@@ -170,7 +173,7 @@ function pedirTextura(url) {
 }
 
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
-const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9' };
+const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9', VA_Cromo: '#d3d5d8' };
 
 export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
   const { scene } = useGLTF(RUTA_GLB);
