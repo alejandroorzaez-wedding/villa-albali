@@ -31,7 +31,7 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia
 a `web/public/modelo` cada vez que arranca.
 
-**Memoria de calidades (15/12):** ventanas de PVC gris mate con persiana (1,50 x 1,80 m en salón y dormitorio principal; 1,20 x 1,50 m en los otros dos), paredes y carpintería en RAL 9010,
+**Memoria de calidades (15/12):** ventanas de PVC gris mate con persiana (todas de 1,20 m de alto; 1,80 m de ancho en salón y dormitorio principal, 1,50 m en los otros dos), paredes y carpintería en RAL 9010,
 armario del dormitorio principal con tres hojas, celosía de tubo 50x20 con paño de 1,20 m. Baños en `04_banos.py` y mecanismos,
 termostatos, portero, registro, grifo y luz de terraza y downlights en `05_instalaciones.py` (posiciones aproximadas: no hay plano
 de electricidad). Azulejo Cromat Marfil solo en ducha y bañera; el rayado va en la pared ancha y el liso en el resto (`RAYADO_EN`).
