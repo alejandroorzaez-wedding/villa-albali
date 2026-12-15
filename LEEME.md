@@ -12,6 +12,8 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 - **Paseo:** a 1,65 m de altura, con techos. Se camina por el trayecto más corto sin atravesar paredes ni muebles: `rejilla.js` dibuja el
   modelo en una cuadrícula de 5 cm al entrar (y al quitar muebles) y busca el camino. También con W A S D o las flechas (Mayús, más rápido).
   El miniplano dice dónde se está y, al abrirlo, lleva a otra habitación.
+- **Volumen de las paredes (solo en la web):** en el Paseo, sombra suave en rincones y encuentros con techo, suelo y muebles (`volumen.js`:
+  rejilla 3D de distancias que se calcula al cargar y al quitar muebles). Paredes en blanco cálido y techo en blanco neutro (`PINTURA`, en `Modelo.jsx`).
 - **Medir:** primer clic en el punto de partida y segundo hacia donde medir. La medida va siempre recta, de este a oeste o de
   norte a sur (según hacia dónde se mueva el ratón), en horizontal a la altura del primer punto, y sus extremos se ajustan
   a la pared más cercana (a menos de 30 px en pantalla, o 30 cm). Punto rojo: ajustado a una pared. Esc para salir.

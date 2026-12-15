@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { VOL, VOL_GLSL, calcularVolumen } from './volumen.js';
 
 const BASE = import.meta.env.BASE_URL;
 // ?v= huella del GLB (vite.config.js): cada exportación nueva tiene otra URL y no se sirve la de la caché
@@ -124,8 +125,10 @@ function prepararMaterial(m) {
     conRayosX(sh);
     sh.uniforms.uPoche = { value: POCHE };
     sh.uniforms.uPocheActivo = POCHE_ACTIVO;
+    Object.assign(sh.uniforms, VOL);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', ['#include <common>', 'uniform vec3 uPoche;', 'uniform float uPocheActivo;'].join(NL))
+      .replace('#include <common>', ['#include <common>', 'uniform vec3 uPoche;', 'uniform float uPocheActivo;', VOL_GLSL].join(NL))
+      .replace('#include <opaque_fragment>', ['outgoingLight *= volSombra(vRxPos, inverseTransformDirection(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), viewMatrix));', '#include <opaque_fragment>'].join(NL))
       // la cara inferior del muro coincide con la superior del forjado: el macizo se adelanta un poco para ganar
       .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>', 'bool macizo = !gl_FrontFacing && uPocheActivo > 0.5;', 'gl_FragDepth = macizo ? gl_FragCoord.z - (isOrthographic ? 2e-5 : 3e-7) : gl_FragCoord.z;', 'if (macizo) { gl_FragColor = vec4(uPoche, 1.0); return; }'].join(NL));
   };
@@ -164,13 +167,16 @@ const FIREFOX = ua.includes('Firefox') ? +(ua.match(/Firefox\/(\d+)/)?.[1] ?? -1
 const CON_BITMAP = typeof createImageBitmap !== 'undefined' && !(SAFARI !== null && SAFARI < 17) && !(FIREFOX !== null && FIREFOX < 98);
 function pedirTextura(url) {
   if (!CON_BITMAP) return new THREE.TextureLoader().loadAsync(url);
-  return fetch(url, { priority: 'low' })
+  const pedir = (quedan) => fetch(url, { priority: 'low' }).then((r) => (r.status >= 500 && quedan ? new Promise((s) => setTimeout(s, 1500)).then(() => pedir(quedan - 1)) : r));   // GitHub a veces da un 503 suelto
+  return pedir(3)
     .then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.blob(); })
     .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
     .then((bmp) => { const t = new THREE.Texture(bmp); t.flipY = false; return t; });
 }
 
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
+// Paredes en un blanco más cálido y techos en un blanco neutro, para que se distingan entre sí (Alex, 15/12). Solo en la web
+const PINTURA = { VA_Pared_blanco_roto: '#f0e8da', VA_Techo_blanco: '#f8f8f6' };
 const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9', VA_Cromo: '#d3d5d8' };
 
 export default function Modelo({ techos, corte, ocultos, onMuebles, rayosX }) {
@@ -218,6 +224,7 @@ export default function Modelo({ techos, corte, ocultos, onMuebles, rayosX }) {
         m.roughness = s.rugosidad;
         conTextura.push([m, s]);
       }
+      if (PINTURA[m.name]) m.color = new THREE.Color(PINTURA[m.name]);
       if (METALES[m.name]) {
         m.color = new THREE.Color(METALES[m.name]);
         m.metalness = 0.55;
@@ -279,6 +286,17 @@ export default function Modelo({ techos, corte, ocultos, onMuebles, rayosX }) {
       o.visible = !ocultos?.[o.userData.estancia] && (!variante || variante === 'cajones');
     }
   }, [techos, objetos, muebles, ocultos]);
+
+  // Sombra de rincones: solo en el paseo. Se prepara un momento después de enseñar la casa y al quitar o poner muebles
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const t0 = performance.now();
+      calcularVolumen(scene, (o) => { for (let x = o; x; x = x.parent) if (!x.visible && !TECHOS.includes(x.name) && !TECHOS.includes(nombreLimpio(x.userData.nombre || ''))) return false; return true; });
+      if (import.meta.env.DEV) window.__volumen = [Math.round(performance.now() - t0), VOL];
+    }, 400);
+    return () => clearTimeout(t);
+  }, [scene, muebles, ocultos]);
+  useEffect(() => { VOL.uVolFuerza.value = techos ? 1 : 0; }, [techos]);
 
   // Rayos X hacia la estancia elegida: sus rectángulos de suelo, de suelo a techo (2 cm hacia dentro, para que las caras
   // de sus propias paredes cuenten como pared)
