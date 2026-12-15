@@ -38,6 +38,8 @@ de electricidad). Azulejo Cromat Marfil solo en ducha y bañera; el rayado va en
 Salón-comedor en `06_salon.py` (15/12): sofá Natuzzi Klaus de 2,65 m, tele de 75" enfrente y mesa Tofteryd; de IKEA, con las medidas
 de su web: 4 EKET multimedia en nogal (2,80 m), 2 lámparas Jakobsbyn/Jällby con Hue de globo a 2200 K y mesa auxiliar Holmerud. El resto
 (visillos, y la mesa redonda con sus sillas, ahora apagadas con `COMEDOR = False`) está modelado a ojo a partir del tour virtual de Twinmotion de Alex.
+Terraza y tendedero en `07_terraza.py`: gres gris mate 60x60 con rodapié del mismo material (la memoria solo fija "baldosas cerámicas C3";
+formato y color, del tour). Cocina con cuatro downlights extraplanos de 22,5 cm.
 Todo se genera sin abrir Blender con `scripts/generar.py -- exportar guardar`.
 
 **Texturas:** las fuentes en JPG están en `web/texturas` (las escriben los scripts `textura_*.py` del proyecto de Unreal).

@@ -140,22 +140,22 @@ function texturaSuelo(base, metros, giro, tinte, rugosidad = 0.35, relieve = 0.5
   return { base, metros, giro, tinte, rugosidad, relieve };
 }
 // Acabados (los mismos que en Unreal). Suelo continuo en toda la vivienda: porcelánico Pamesa Nera Nogal 20x120, mate;
-// la textura cubre 2,40 m (12 filas de tablas). Terrazas: provisional.
+// la textura cubre 2,40 m (12 filas de tablas). La terraza y el tendedero, en CON_UV.
 const SUELOS = {
   VA_Suelo_nera_nogal: texturaSuelo('nera_nogal', 2.4, true, '#ffffff', 0.6, 1),
-  VA_Suelo_terraza: texturaSuelo('baldosa_terrazo', 4.8, false, '#9e9c94'),
 };
 // Mobiliario (03_cocina.py): texturas sobre las UV del modelo, que van en metros (la veta de la madera, vertical en los frentes)
 const CON_UV = {
   VA_Madera_cocina: texturaSuelo('roble_cocina', 1, false, '#ffffff', 0.55, 0.4),
   VA_Nogal_eket: texturaSuelo('nogal_eket', 1, false, '#ffffff', 0.5, 0.4),   // mueble de la tele (06_salon.py)
+  VA_Suelo_terraza: texturaSuelo('gres_terraza', 2.4, false, '#d4d2ce', 0.75, 0.6),   // terraza y tendedero (07_terraza.py)
   VA_Encimera_piedra: texturaSuelo('encimera_blanca', 1.5, false, '#ffffff', 0.22, 0.25),
   // azulejo de ducha y bañera (04_banos.py): 1 unidad de UV = el paño entero de la textura (1,80 x 0,90 m)
   VA_Azulejo_liso: texturaSuelo('azulejo_liso', 1, false, '#ffffff', 0.4, 0.5),
   VA_Azulejo_rayado: texturaSuelo('azulejo_rayado', 1, false, '#ffffff', 0.45, 1),
 };
 // Color medio de cada textura (el que se ve mientras llega la textura)
-const MEDIA = { nera_nogal: '#a78366', baldosa_terrazo: '#dcdbdc', roble_cocina: '#c4ab98', nogal_eket: '#7a5840', encimera_blanca: '#ebeae6', azulejo_liso: '#e5ded0', azulejo_rayado: '#e9e2d6' };
+const MEDIA = { nera_nogal: '#a78366', gres_terraza: '#aca8a3', roble_cocina: '#c4ab98', nogal_eket: '#7a5840', encimera_blanca: '#ebeae6', azulejo_liso: '#e5ded0', azulejo_rayado: '#e9e2d6' };
 
 // Texturas (WebP, npm run texturas): se piden en cuanto llega el modelo y se decodifican fuera del hilo principal
 // (ImageBitmap), así la página no se queda congelada al prepararlas. El modelo se enseña en cuanto llega, con el color

@@ -11,8 +11,8 @@ const DESTINO = fileURLToPath(new URL('../public/texturas/', import.meta.url));
 const AJUSTES = {
   nera_nogal_color: [2048, 80],      // el suelo de toda la casa (2,40 m): se ve de cerca en el paseo
   nera_nogal_normal: [512, 85],
-  baldosa_terrazo_color: [768, 75],  // terrazas (provisional): se ven sobre todo desde dentro
-  baldosa_terrazo_normal: [512, 85],
+  gres_terraza_color: [2048, 82],    // terraza y tendedero (2,40 m)
+  gres_terraza_normal: [2048, 80],
   roble_cocina_normal: [1024, 85],
   nogal_eket_normal: [512, 85],
   encimera_blanca_color: [1024, 78],
