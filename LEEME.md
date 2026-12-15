@@ -18,7 +18,7 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
   beige, encimera y frontal de piedra blanca, placa de 60 cm junto a la fachada (con grupo filtrante en el alto),
   lavavajillas de inox y fregadero hacia la puerta, y tira de LED bajo los altos. Enfrente: torre de horno y microondas,
   nevera americana Samsung (91 x 178 x 72 cm) con altillo y remate blanco (la parte baja de la torre, en beige). A continuación, barra de
-  roble de 120 x 35 cm a 1,05 m con dos taburetes altos con respaldo. Puerta corredera por el lado del recibidor.
+  roble fina de 175 x 33 cm a 0,90 m, con una pata de acero, y dos taburetes altos con respaldo. Puerta corredera por el lado del recibidor.
   Tendedero: lavadora secadora a la derecha según se sale. Texturas de `textura_cocina.py` (proyecto de Unreal).
 - **Muebles:** el panel deja quitarlos todos ("Ver muebles") o elegir cuáles (por estancia, según las propiedades
   `estancia` y `mueble` de cada objeto de Blender), y cambiar los bajos de la cocina entre puertas y cajones.
