@@ -11,12 +11,10 @@ export const RUTA_DATOS = `${BASE}modelo/estancias.json?v=${__VERSION_MODELO__}`
 // Ejes: Blender (x este, y norte, z arriba) -> three.js (x, z, -y)
 export const aThree = ([x, y, z = 0]) => new THREE.Vector3(x, z, -y);
 
-// Capas que se pueden ocultar, por nombre de objeto (el GLB añade .001 a los nombres: se quita)
-export const CAPAS = {
-  techos: ['Forjado_techo', 'Falso_techo_cocina_banos', 'Canto_terraza_2C', 'Contexto_2C_celosia', 'Contexto_2C_vidrio'],
-  hojas: ['Puertas_hojas'],
-  entorno: ['Entorno_suelo', 'Entorno_planta_inferior'],
-};
+// Techos: solo se ven en el paseo. Por nombre de objeto (el GLB añade .001 a los nombres: se quita)
+const TECHOS = ['Forjado_techo', 'Falso_techo_cocina_banos', 'Canto_terraza_2C', 'Contexto_2C_celosia', 'Contexto_2C_vidrio'];
+// El entorno (calle y planta de abajo) viene en el GLB, que comparte con Unreal, pero en la web no se ve nunca (Alex, 15/12)
+const ENTORNO = ['Entorno_suelo', 'Entorno_planta_inferior'];
 export const nombreLimpio = (n) => n.replace(/\.\d{3}$/, '');
 const marcar = (que) => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset[que] = Math.round(performance.now()); }));
 
@@ -175,7 +173,7 @@ function pedirTextura(url) {
 // Acero: metal del todo, aquí dentro solo reflejaría el fondo oscuro del entorno y saldría casi negro
 const METALES = { VA_Inox: '#c3c5c7', VA_Tirador_acero: '#b5b7b9', VA_Cromo: '#d3d5d8' };
 
-export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
+export default function Modelo({ techos, corte, ocultos, onMuebles, rayosX }) {
   const { scene } = useGLTF(RUTA_GLB);
 
   // Una sola vez: nombres, sombras, materiales de suelo y vidrio (los que llevan textura, de momento con su color medio)
@@ -273,15 +271,14 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
 
   // Capas visibles
   useEffect(() => {
-    for (const [capa, nombres] of Object.entries(CAPAS)) {
-      for (const n of nombres) if (objetos[n]) objetos[n].visible = !!capas[capa];
-    }
+    for (const n of TECHOS) if (objetos[n]) objetos[n].visible = !!techos;
+    for (const n of ENTORNO) if (objetos[n]) objetos[n].visible = false;
     // muebles: los de las habitaciones que no se hayan quitado. Los bajos de la cocina, con cajones (Alex, 15/12)
     for (const o of muebles) {
       const variante = o.userData.variante_bajos;
       o.visible = !ocultos?.[o.userData.estancia] && (!variante || variante === 'cajones');
     }
-  }, [capas, objetos, muebles, ocultos]);
+  }, [techos, objetos, muebles, ocultos]);
 
   // Rayos X hacia la estancia elegida: sus rectángulos de suelo, de suelo a techo (2 cm hacia dentro, para que las caras
   // de sus propias paredes cuenten como pared)

@@ -8,7 +8,7 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 - **Gestos:** un dedo mueve el plano, gira la casa (3D) o mira alrededor (Paseo); dos dedos acercan y desplazan, y en el Paseo avanzan
   (al abrirlos) o retroceden; un toque elige habitación o, en el Paseo, camina hasta ahí; doble toque, acerca a ese punto. Con el ratón:
   arrastrar, rueda, clic y doble clic; en 3D, botón derecho para desplazar. La casa no se puede perder de vista, y «Centrar» la recoloca.
-- **Habitaciones:** al tocar una sale su tarjeta con los m² y «Entrar», que baja la cámara hasta ella y empieza el paseo.
+- **Habitaciones:** al tocar una, la cámara se acerca a ella (Planta y 3D; `encuadrarEstancia`) y sale su tarjeta con los m² y «Entrar», que baja la cámara hasta ella y empieza el paseo.
 - **Paseo:** a 1,65 m de altura, con techos. Se camina por el trayecto más corto sin atravesar paredes ni muebles: `rejilla.js` dibuja el
   modelo en una cuadrícula de 5 cm al entrar (y al quitar muebles) y busca el camino. También con W A S D o las flechas (Mayús, más rápido).
   El miniplano dice dónde se está y, al abrirlo, lleva a otra habitación.
@@ -23,7 +23,7 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
   roble fina de 175 x 33 cm a 0,90 m, con una pata de acero, y dos taburetes altos con respaldo. Puerta corredera por el lado del recibidor.
   Tendedero: lavadora secadora a la derecha según se sale. Texturas de `textura_cocina.py` (proyecto de Unreal).
 - **Muebles:** se quitan y se ponen por habitación (propiedad `estancia` de cada objeto de Blender). Los bajos de la cocina, siempre con cajones.
-- **Fijo, sin opción (Alex, 15/12):** corte horizontal a 2,75 m, nombres y m² a la vista. El entorno está quitado de inicio y se puede poner.
+- **Fijo, sin opción (Alex, 15/12):** corte horizontal a 2,75 m, nombres y m² a la vista, puertas puestas, sin techos (solo se ven en el Paseo) y sin entorno.
 - **Estancia elegida (rayos X):** en 3D, lo que tapa la estancia elegida (paredes, techos,
   fachada, muebles de otras estancias) se vuelve un velo translúcido y la estancia se ve entera. Al pulsar o medir,
   el velo se atraviesa. Está en `Modelo.jsx`

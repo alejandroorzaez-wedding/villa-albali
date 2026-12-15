@@ -53,19 +53,19 @@ function Interruptor({ valor, onCambio, children }) {
 
 const GESTOS = {
   tactil: {
-    planta: [['Un dedo', 'mueve el plano'], ['Dos dedos', 'acercan y alejan'], ['Un toque', 'elige una habitación'], ['Doble toque', 'acerca ahí']],
-    tresd: [['Un dedo', 'gira la casa'], ['Dos dedos', 'acercan, alejan y mueven'], ['Un toque', 'elige una habitación'], ['Doble toque', 'acerca ahí']],
+    planta: [['Un dedo', 'mueve el plano'], ['Dos dedos', 'acercan y alejan'], ['Un toque', 'acerca esa habitación'], ['Doble toque', 'acerca más, a ese punto']],
+    tresd: [['Un dedo', 'gira la casa'], ['Dos dedos', 'acercan, alejan y mueven'], ['Un toque', 'acerca esa habitación'], ['Doble toque', 'acerca más, a ese punto']],
     paseo: [['Un toque', 'caminas hasta ahí'], ['Un dedo', 'mira alrededor'], ['Dos dedos', 'al abrirlos avanzas; al cerrarlos retrocedes'], ['Miniplano', 'te lleva a otra habitación']],
   },
   raton: {
-    planta: [['Arrastrar', 'mueve el plano'], ['Rueda', 'acerca y aleja'], ['Clic', 'elige una habitación'], ['Doble clic', 'acerca ahí']],
-    tresd: [['Arrastrar', 'gira la casa'], ['Botón derecho', 'mueve la casa'], ['Rueda', 'acerca y aleja'], ['Clic', 'elige una habitación'], ['Doble clic', 'acerca ahí']],
+    planta: [['Arrastrar', 'mueve el plano'], ['Rueda', 'acerca y aleja'], ['Clic', 'acerca esa habitación'], ['Doble clic', 'acerca más, a ese punto']],
+    tresd: [['Arrastrar', 'gira la casa'], ['Botón derecho', 'mueve la casa'], ['Rueda', 'acerca y aleja'], ['Clic', 'acerca esa habitación'], ['Doble clic', 'acerca más, a ese punto']],
     paseo: [['Clic', 'caminas hasta ahí'], ['Arrastrar', 'mira alrededor'], ['Rueda', 'avanza y retrocede'], ['W A S D o flechas', 'también sirven; con Mayús, más rápido'], ['Miniplano', 'te lleva a otra habitación']],
   },
 };
 const PISTAS = {
-  tactil: { planta: 'Toca una habitación para entrar en ella', tresd: 'Gira con un dedo, acerca con dos', paseo: 'Toca el suelo para caminar. Arrastra para mirar' },
-  raton: { planta: 'Haz clic en una habitación para entrar en ella', tresd: 'Arrastra para girar, usa la rueda para acercar', paseo: 'Haz clic en el suelo para caminar. Arrastra para mirar' },
+  tactil: { planta: 'Toca una habitación para acercarte o entrar', tresd: 'Gira con un dedo, acerca con dos', paseo: 'Toca el suelo para caminar. Arrastra para mirar' },
+  raton: { planta: 'Haz clic en una habitación para acercarte o entrar', tresd: 'Arrastra para girar, usa la rueda para acercar', paseo: 'Haz clic en el suelo para caminar. Arrastra para mirar' },
 };
 
 export function Gestos({ vista, tactil }) {
@@ -92,10 +92,9 @@ export function Pista({ vista, tactil, lista }) {
   return ver ? <p className="aviso" role="status">{PISTAS[tactil ? 'tactil' : 'raton'][vista]}</p> : null;
 }
 
-export function Opciones({ datos, vista, capas, setCapas, conMuebles, ocultos, setOcultos, onMedir }) {
+export function Opciones({ datos, vista, conMuebles, ocultos, setOcultos, onMedir }) {
   const orden = datos?.estancias.filter((e) => conMuebles.includes(e.id)) ?? [];
   const alguno = orden.some((e) => !ocultos[e.id]);
-  const poner = (k) => (v) => setCapas({ ...capas, [k]: v });
   return (
     <>
       {onMedir && vista !== 'paseo' && <button className="accion" onClick={onMedir}>Medir una distancia</button>}
@@ -108,12 +107,6 @@ export function Opciones({ datos, vista, capas, setCapas, conMuebles, ocultos, s
           {orden.map((e) => <Interruptor key={e.id} valor={!ocultos[e.id]} onCambio={(v) => setOcultos({ ...ocultos, [e.id]: !v })}>{e.nombre}</Interruptor>)}
         </section>
       )}
-      <section>
-        <header><h2>Ver</h2></header>
-        {vista === 'tresd' && <Interruptor valor={capas.techos} onCambio={poner('techos')}>Techos</Interruptor>}
-        <Interruptor valor={capas.hojas} onCambio={poner('hojas')}>Puertas</Interruptor>
-        <Interruptor valor={capas.entorno} onCambio={poner('entorno')}>Entorno</Interruptor>
-      </section>
     </>
   );
 }
