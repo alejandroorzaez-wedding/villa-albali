@@ -2,17 +2,15 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Environment, Html, Lightformer, Line, OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
+import CameraControlsImpl from 'camera-controls';
 import Modelo, { RUTA_DATOS, aThree, tapaRayosX } from './Modelo.jsx';
-import { Joystick, Paseo } from './Paseo.jsx';
+import { Paseo } from './Paseo.jsx';
+import { Barra, Gestos, Hoja, Miniplano, Opciones, Pista, Tarjeta, corto, fmt, useMedia } from './Interfaz.jsx';
 
-// Vistas: planta (ortogonal desde arriba, cortada), maqueta (3D sin techos) y exterior (todo)
-const VISTAS = {
-  planta: { etiqueta: 'Planta', corte: 1.2, techos: false },
-  maqueta: { etiqueta: 'Maqueta 3D', corte: null, techos: false },
-  exterior: { etiqueta: 'Exterior', corte: null, techos: true },
-  paseo: { etiqueta: 'Paseo', corte: null, techos: true },
-};
-const fmt = (n, d = 2) => n.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+// Vistas: planta (ortogonal desde arriba), 3D (con los techos quitados o puestos) y paseo por dentro
+const ACCION = CameraControlsImpl.ACTION;
+const VISTAS = { planta: 'Planta', tresd: '3D', paseo: 'Paseo' };
+const CORTE = 2.75;      // corte horizontal, fijo (Alex, 15/12)
 
 // Punto dentro de un polígono (x, y de Blender)
 function dentro([x, y], pol) {
@@ -44,14 +42,35 @@ const cajaDe = (e) => {
   return new THREE.Box3(p.clone().min(q), p.clone().max(q));
 };
 
-// Encuadre en planta: zoom ortogonal para que la caja quepa en el hueco que dejan los paneles
-function encuadrarPlanta(cc, caja, size, animado, margen = 1.1) {
+// Encuadre: la casa entera en el hueco que deja la interfaz (margen en píxeles: izquierda, arriba, derecha, abajo)
+const margenes = (size, movil) => (movil ? (size.width > size.height ? [16, 14, 16, 76] : [12, 22, 12, 104]) : [270, 28, 290, 96]);
+function encuadrarPlanta(cc, caja, size, [l, t, r, b], animado) {
   const c = caja.getCenter(new THREE.Vector3());
-  const ancho = size.width > 600 ? size.width - 2 * 290 : size.width - 20;
-  const alto = size.width > 600 ? size.height - 40 : size.height * 0.45;
-  const zoom = Math.min(ancho / (caja.max.x - caja.min.x), alto / (caja.max.z - caja.min.z)) / margen;
-  cc.setLookAt(c.x, 30, c.z + 0.001, c.x, 0, c.z, animado);
-  cc.zoomTo(Math.max(8, zoom), animado);
+  const zoom = Math.min((size.width - l - r) / (caja.max.x - caja.min.x), (size.height - t - b) / (caja.max.z - caja.min.z));
+  cc.minZoom = zoom * 0.85; cc.maxZoom = zoom * 9;
+  const x = c.x - (l - r) / 2 / zoom; const z = c.z - (t - b) / 2 / zoom;
+  cc.setLookAt(x, 30, z + 0.001, x, 0, z, animado);
+  cc.zoomTo(zoom, animado);
+}
+function encuadrar3D(cc, camara, estancias, caja, size, [l, t, r, b], animado) {
+  // en vertical se mira a lo largo de la casa (desde el sur), así llena la pantalla; en apaisado, desde el sureste
+  const dir = (size.width < size.height ? new THREE.Vector3(0.2, 1.45, 1) : new THREE.Vector3(1.5, 1.6, 1)).normalize();
+  const c = caja.getCenter(new THREE.Vector3());
+  const der = new THREE.Vector3(0, 1, 0).cross(dir).normalize(); const arr = dir.clone().cross(der);
+  const tv = Math.tan(THREE.MathUtils.degToRad(camara.fov) / 2); const th = tv * (size.width / size.height);
+  const mv = (size.height - t - b) / size.height; const mh = (size.width - l - r) / size.width;
+  // distancia justa para que quepan todas las esquinas de las habitaciones
+  let d = 0; const v = new THREE.Vector3();
+  for (const e of estancias) {
+    const q = cajaDe(e);
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? q.max.x : q.min.x, i & 2 ? q.max.y : q.min.y, i & 4 ? q.max.z : q.min.z).sub(c);
+      d = Math.max(d, v.dot(dir) + Math.abs(v.dot(der)) / (th * mh), v.dot(dir) + Math.abs(v.dot(arr)) / (tv * mv));
+    }
+  }
+  cc.minDistance = 2.5; cc.maxDistance = d * 1.35;
+  c.addScaledVector(arr, ((t - b) / size.height) * tv * d).addScaledVector(der, ((r - l) / size.width) * th * d);
+  cc.setLookAt(c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d, c.x, c.y, c.z, animado);
 }
 
 // Resalte de la estancia elegida: sus caras de suelo, en el plano XZ
@@ -71,16 +90,19 @@ function Resalte({ estancia, color = '#2b8cff', opacidad = 0.28 }) {
   );
 }
 
-function Etiquetas({ datos, elegida, onElegir }) {
-  return datos.estancias.map((e) => (
-    <Html key={e.id} position={aThree([e.centro_m[0], e.centro_m[1], e.centro_m[2] + 0.05])} center zIndexRange={[5, 0]}>
-      <button className={`etiqueta${elegida?.id === e.id ? ' activa' : ''}`} onClick={() => onElegir(e)}>
-        <b>{e.nombre}</b>
+// Nombres y metros de las habitaciones. No capturan el dedo (así se puede arrastrar o pellizcar encima): al tocar, se mira
+// si el toque cae en una
+function Etiquetas({ datos, elegida, movil }) {
+  return datos.estancias.filter((e) => !movil || !['Distribuidor', 'Vestibulo'].includes(e.id)).map((e) => (
+    <Html key={e.id} position={aThree([e.centro_m[0], e.centro_m[1], e.centro_m[2] + 0.05])} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+      <div className={`etiqueta${elegida?.id === e.id ? ' activa' : ''}`} data-id={e.id}>
+        <b>{movil ? corto(e) : e.nombre}</b>
         <span>{fmt(e.m2_plano)} m²</span>
-      </button>
+      </div>
     </Html>
   ));
 }
+const etiquetaEn = (x, y) => [...document.querySelectorAll('.etiqueta')].find((n) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })?.dataset.id;
 
 // ---------- Medir: siempre en recta (eje X o Y desde el primer punto), en horizontal y de pared a pared
 // Objetos que no cuentan como "pared" al ajustar la medida
@@ -177,57 +199,22 @@ function Brujula({ refFlecha }) {
   return null;
 }
 
-// Muebles: verlos o no, elegir cuáles (por estancia) y, en la cocina, los bajos con puertas o con cajones
-function PanelMuebles({ datos, muebles, capas, setCapas, ocultos, setOcultos }) {
-  if (!muebles.length) return null;
-  const nombre = (id) => datos?.estancias.find((e) => e.id === id)?.nombre ?? id;
-  const porEstancia = {};
-  for (const m of muebles) (porEstancia[m.estancia] ??= []).push(m);
-  const quitados = muebles.filter((m) => ocultos[m.clave]).length;
-  return (
-    <>
-      <h2 className="sep">Muebles</h2>
-      <label><input type="checkbox" checked={capas.muebles} onChange={(e) => setCapas({ ...capas, muebles: e.target.checked })} /> Ver muebles</label>
-      {capas.muebles && (
-        <details className="filtro-muebles">
-          <summary>Elegir cuáles{quitados ? ` (${quitados} ${quitados === 1 ? 'oculto' : 'ocultos'})` : ''}</summary>
-          {Object.entries(porEstancia).map(([est, lista]) => (
-            <fieldset key={est}>
-              <legend>{nombre(est)}</legend>
-              {lista.map((m) => (
-                <label key={m.clave}>
-                  <input type="checkbox" checked={!ocultos[m.clave]} onChange={(e) => setOcultos({ ...ocultos, [m.clave]: !e.target.checked })} /> {m.mueble}
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <div className="botones">
-            <button onClick={() => setOcultos({})} disabled={!quitados}>Ver todos</button>
-            <button onClick={() => setOcultos(Object.fromEntries(muebles.map((m) => [m.clave, true])))} disabled={quitados === muebles.length}>Ninguno</button>
-          </div>
-        </details>
-      )}
-      {capas.muebles && muebles.some((m) => m.mueble === 'Muebles bajos' && !ocultos[m.clave]) && <BajosCocina capas={capas} setCapas={setCapas} />}
-    </>
-  );
+// La vivienda no se mueve: las sombras solo se recalculan cuando cambia lo que se ve (en el móvil ahorra mucho)
+function Sombras({ cambios }) {
+  const faltan = useRef(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { faltan.current = 20; }, cambios);
+  useFrame(({ gl }) => {
+    gl.shadowMap.autoUpdate = false;
+    if (faltan.current > 0) { faltan.current--; gl.shadowMap.needsUpdate = true; }
+  });
+  return null;
 }
 
-// Alex aún no ha decidido los bajos de la cocina: el modelo trae los dos juegos de frentes
-function BajosCocina({ capas, setCapas }) {
-  return (
-    <div className="eleccion">
-      <span>Bajos de la cocina</span>
-      <div className="botones">
-        <button aria-pressed={!capas.cajones} onClick={() => setCapas({ ...capas, cajones: false })}>Puertas</button>
-        <button aria-pressed={!!capas.cajones} onClick={() => setCapas({ ...capas, cajones: true })}>Cajones</button>
-      </div>
-    </div>
-  );
-}
-
-function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }) {
-  const v = VISTAS[vista];
+function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, setMedidas, medidas, actual, setActual, previa, setPrevia, refFlecha, refPose, refPlano, refApp, meta, volando, onLlegada, ocultos, onMuebles, conMuebles, movil, centrar, setMovido }) {
   const paseo = vista === 'paseo';
+  const refControles = useRef();
+  const refCamara = useRef(null);     // la última cámara de planta o 3D: de ahí sale el vuelo al entrar
   const centro = useMemo(() => {
     const c = new THREE.Box3();
     datos.estancias.forEach((e) => c.union(cajaDe(e)));
@@ -243,30 +230,34 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
   const camara = useThree((st) => st.camera);
   // las controles se crean para la cámara activa: hay que esperar a que la de la vista sea la predeterminada
   const listo = size.width > 300 && (vista === 'planta') === !!camara.isOrthographicCamera;
+  const ajustada = useRef(null);
+  const ajustar = useCallback((animado) => {
+    const cc = refControles.current;
+    if (!cc) return;
+    if (vista === 'planta') encuadrarPlanta(cc, centro, size, margenes(size, movil), animado);
+    else encuadrar3D(cc, camara, datos.estancias, centro, size, margenes(size, movil), animado);
+    ajustada.current = vista; setMovido(false);
+  }, [vista, datos, centro, size, movil, camara, setMovido]);
+  const refMovido = useRef(false);
   useEffect(() => {
     const cc = refControles.current;
-    if (!cc || !listo) return;
-    const c = centro.getCenter(new THREE.Vector3());
-    if (vista === 'planta') encuadrarPlanta(cc, centro, size, false, 1.05);
-    else cc.setLookAt(c.x + 15, 16, c.z + 10, c.x - 0.8, -0.5, c.z, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vista, centro, refControles, listo, camara]);
-
-  // Ir a la estancia elegida
-  useEffect(() => {
-    const cc = refControles.current;
-    if (!cc || !elegida || !listo) return;
-    const caja = cajaDe(elegida);
-    const c = caja.getCenter(new THREE.Vector3());
-    if (vista === 'planta') {
-      encuadrarPlanta(cc, caja, size, true, 2.6);
-    } else {
-      const t = aThree([elegida.centro_m[0], elegida.centro_m[1], 0.9]);
-      const r = Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z);
-      cc.setLookAt(t.x + r * 0.8 + 2, t.y + r * 1.1 + 3, t.z + r * 0.8 + 2, t.x, t.y, t.z, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elegida, vista, refControles]);
+    if (paseo || !cc || !listo) return undefined;
+    // el punto al que se mira no sale de la casa: no se puede perder de vista
+    cc.setBoundary(centro.clone().expandByScalar(0.3));
+    if (ajustada.current !== vista || !refMovido.current) { refMovido.current = false; ajustar(false); }
+    const movida = () => { if (!refMovido.current) { refMovido.current = true; setMovido(true); } };
+    cc.addEventListener('control', movida);
+    return () => cc.removeEventListener('control', movida);
+  }, [paseo, vista, centro, listo, ajustar, setMovido]);
+  useEffect(() => { if (centrar) { refMovido.current = false; ajustar(true); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [centrar]);
+  useEffect(() => { if (paseo) ajustada.current = null; }, [paseo]);
+  useFrame(() => {
+    if (paseo || !listo) return;
+    const c = (refCamara.current ??= { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+    c.pos.copy(camara.position); c.quat.copy(camara.quaternion);
+    c.fov = camara.isOrthographicCamera ? 0 : camara.fov;
+    c.alto = camara.isOrthographicCamera ? (camara.top - camara.bottom) / camara.zoom : 0;
+  });
 
   // primer impacto visible y por debajo del corte (el rayo no sabe del recorte)
   const impacto = useCallback((e) => e.intersections.find((i) => visible(i.object) && (corte == null || i.point.y <= corte + 1e-3) && i.object.isMesh && !i.object.userData.ayuda
@@ -283,8 +274,9 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
     return segmento(actual, punto, solidos, Math.min(1, Math.max(0.3, 30 * px)), rc);
   }, [actual, camara, size, rc]);
 
+  const ultimo = useRef({ t: 0, x: 0, y: 0 });
   const pulsar = useCallback((e) => {
-    if (paseo || !esClic()) return;
+    if (!esClic()) return;
     const hit = impacto(e);
     if (!hit) return;
     e.stopPropagation();
@@ -294,9 +286,21 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
       if (m) { setMedidas((l) => [...l, m]); setActual(null); setPrevia(null); }
       return;
     }
-    const est = estanciaEn(datos, hit.point);
-    setElegida(est || null);
-  }, [paseo, impacto, medir, actual, datos, vista, medirHasta, setActual, setPrevia, setMedidas, setElegida]);
+    // doble toque: acercarse a ese punto
+    const n = e.nativeEvent; const u = ultimo.current;
+    const doble = n.timeStamp - u.t < 350 && Math.hypot(n.clientX - u.x, n.clientY - u.y) < 30;
+    ultimo.current = { t: doble ? 0 : n.timeStamp, x: n.clientX, y: n.clientY };
+    const cc = refControles.current;
+    if (doble && cc) {
+      const p = hit.point;
+      if (vista === 'planta') { cc.zoomTo(Math.min(cc.maxZoom, camara.zoom * 2), true); cc.moveTo(p.x, 0, p.z, true); }
+      else { cc.dollyTo(Math.max(cc.minDistance, cc.distance * 0.5), true); cc.moveTo(p.x, p.y, p.z, true); }
+      refMovido.current = true; setMovido(true);
+      return;
+    }
+    const id = etiquetaEn(n.clientX, n.clientY);
+    setElegida((id ? datos.estancias.find((x) => x.id === id) : estanciaEn(datos, hit.point)) || null);
+  }, [impacto, medir, actual, datos, vista, medirHasta, camara, setActual, setPrevia, setMedidas, setElegida, setMovido]);
 
   const mover = useCallback((e) => {
     if (!medir || !actual) return;
@@ -307,14 +311,16 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
   return (
     <>
       {paseo
-        ? <Paseo {...{ datos, refModelo, elegida, salto, refPose, refMando }} />
+        ? <Paseo {...{ datos, refModelo, destino: meta, refPose, refCamara, refPlano, refApp, onLlegada }} muebles={`${JSON.stringify(ocultos)}${capas.hojas}${conMuebles.length}`} />
         : vista === 'planta'
           ? <OrthographicCamera makeDefault position={[0, 30, 0]} zoom={40} near={0.1} far={200} />
           : <PerspectiveCamera makeDefault position={[10, 12, 6]} fov={40} near={0.05} far={400} />}
       {!paseo && (
         <CameraControls key={camara.uuid} camera={camara} ref={refControles} makeDefault
-          minPolarAngle={vista === 'planta' ? 0 : 0.05} maxPolarAngle={vista === 'planta' ? 0 : Math.PI / 2 - 0.02}
-          minDistance={1} maxDistance={80} minZoom={8} maxZoom={400} dollyToCursor smoothTime={0.35} />
+          minPolarAngle={vista === 'planta' ? 0 : 0.05} maxPolarAngle={vista === 'planta' ? 0 : Math.PI / 2 - 0.08}
+          mouseButtons={vista === 'planta' ? { left: ACCION.TRUCK, right: ACCION.TRUCK, middle: ACCION.TRUCK, wheel: ACCION.ZOOM } : { left: ACCION.ROTATE, right: ACCION.SCREEN_PAN, middle: ACCION.SCREEN_PAN, wheel: ACCION.DOLLY }}
+          touches={vista === 'planta' ? { one: ACCION.TOUCH_TRUCK, two: ACCION.TOUCH_ZOOM_TRUCK, three: ACCION.NONE } : { one: ACCION.TOUCH_ROTATE, two: ACCION.TOUCH_DOLLY_SCREEN_PAN, three: ACCION.NONE }}
+          dollyToCursor smoothTime={0.25} draggingSmoothTime={0.08} />
       )}
       <Brujula refFlecha={refFlecha} />
 
@@ -322,7 +328,7 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
       <hemisphereLight args={['#f2f6ff', paseo ? '#d6cfc4' : '#9a8f80', paseo ? 1.25 : 1.1]} />
       <ambientLight intensity={0.25} />
       <directionalLight position={sol} target-position={centro.getCenter(new THREE.Vector3())} intensity={2.4} castShadow
-        shadow-mapSize={[4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.02}
+        shadow-mapSize={movil ? [2048, 2048] : [4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.02}
         shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={70} />
       <Environment resolution={128} frames={1}>
         <Lightformer intensity={1.2} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
@@ -330,12 +336,14 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
         <Lightformer intensity={0.4} position={[-14, 3, -7]} rotation-y={Math.PI / 2} scale={[20, 6, 1]} color="#fff4e6" />
       </Environment>
 
-      <group ref={refModelo} onClick={pulsar} onPointerMove={mover}>
-        <Modelo capas={{ ...capas, techos: paseo || (capas.techos && v.techos) }} corte={corte} ocultos={ocultos} onMuebles={setMuebles}
-          rayosX={capas.rayosX && elegida && (vista === 'maqueta' || vista === 'exterior') ? elegida : null} />
+      <Sombras cambios={[capas, ocultos, corte, vista, volando, conMuebles, movil]} />
+
+      <group ref={refModelo} onClick={paseo ? undefined : pulsar} onPointerMove={medir && actual ? mover : undefined}>
+        <Modelo capas={{ ...capas, techos: paseo ? !volando : capas.techos && vista === 'tresd' }} corte={corte} ocultos={ocultos} onMuebles={onMuebles}
+          rayosX={elegida && vista === 'tresd' ? elegida : null} />
       </group>
       {elegida && !paseo && <Resalte estancia={elegida} />}
-      {capas.etiquetas && !paseo && <Etiquetas datos={datos} elegida={elegida} onElegir={setElegida} />}
+      {!paseo && <Etiquetas datos={datos} elegida={elegida} movil={movil} />}
       {!paseo && <Medidas medidas={medidas} actual={actual} previa={previa} />}
     </>
   );
@@ -344,159 +352,92 @@ function Escena({ datos, vista, capas, corte, elegida, setElegida, medir, medida
 export default function App() {
   const [datos, setDatos] = useState(null);
   const [vista, setVista] = useState('planta');
-  const [capas, setCapas] = useState({ techos: true, hojas: true, entorno: true, etiquetas: true, muebles: true, cajones: false, rayosX: true });
-  const [muebles, setMuebles] = useState([]);     // piezas de mobiliario del modelo (estancia y mueble)
-  const [ocultos, setOcultos] = useState({});     // las que se han quitado en el filtro
-  const [cortar, setCortar] = useState(true);
-  const [altura, setAltura] = useState(1.2);
+  const [capas, setCapas] = useState({ techos: false, hojas: true, entorno: false });
+  const [conMuebles, setConMuebles] = useState([]);   // estancias que tienen muebles
+  const [ocultos, setOcultos] = useState({});         // estancias a las que se les han quitado
   const [elegida, setElegida] = useState(null);
   const [medir, setMedir] = useState(false);
   const [medidas, setMedidas] = useState([]);
   const [actual, setActual] = useState(null);
   const [previa, setPrevia] = useState(null);
-  const [salto, setSalto] = useState(0);
-  const refControles = useRef();
-  const refFlecha = useRef();
-  const refPose = useRef(null);
-  const refMando = useRef({ x: 0, y: 0 });
+  const [meta, setMeta] = useState(null);             // a qué estancia va el paseo
+  const [volando, setVolando] = useState(false);      // la cámara está bajando hacia el paseo
+  const [fundido, setFundido] = useState(false);
+  const [movido, setMovido] = useState(false);
+  const [centrar, setCentrar] = useState(0);
+  const [hoja, setHoja] = useState(null);             // null, 'opciones' o 'gestos'
+  const [plano, setPlano] = useState(false);
+  const refApp = useRef(); const refFlecha = useRef(); const refPlano = useRef(); const refPose = useRef(null);
+  const tactil = useMedia('(pointer: coarse)');
+  const movil = useMedia('(max-width: 900px), (max-height: 500px), (pointer: coarse)');
   const paseo = vista === 'paseo';
-  const tactil = useMemo(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches, []);
-  const irA = (e) => { setElegida(e); setSalto((n) => n + 1); };
+  const corte = paseo || capas.techos && vista === 'tresd' ? null : CORTE;
 
   useEffect(() => { fetch(RUTA_DATOS).then((r) => r.json()).then(setDatos); }, []);
+  const dejarDeMedir = useCallback(() => { setMedir(false); setActual(null); setPrevia(null); }, []);
+  const irAVista = (v) => {
+    if (v === vista) return;
+    dejarDeMedir(); setPlano(false); setHoja(null); setMeta(null);
+    if (v === 'paseo') { setVolando(true); if (elegida) setMeta({ estancia: elegida }); setElegida(null); }
+    setVista(v);
+  };
+  const llegada = useCallback(() => setVolando(false), []);
+  // dentro del paseo, a otra habitación: un fundido corto
+  const saltarA = (e) => { setPlano(false); setFundido(true); setTimeout(() => { setMeta({ estancia: e }); setTimeout(() => setFundido(false), 120); }, 200); };
+  const cerrarHoja = useCallback(() => setHoja(null), []);
+  const empezarAMedir = () => { setHoja(null); setElegida(null); setMedir(true); };
   useEffect(() => {
-    const v = VISTAS[vista];
-    setCortar(v.corte != null);
-    if (v.corte != null) setAltura(v.corte);
-    if (vista === 'paseo') { setMedir(false); setActual(null); setPrevia(null); }
-  }, [vista]);
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') { setActual(null); setPrevia(null); setMedir(false); } };
+    const k = (e) => { if (e.key === 'Escape') { dejarDeMedir(); setPlano(false); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, []);
+  }, [dejarDeMedir]);
 
-  const interiores = datos?.estancias.filter((e) => e.tipo === 'interior') ?? [];
-  const exteriores = datos?.estancias.filter((e) => e.tipo === 'exterior') ?? [];
-  const total = interiores.reduce((s, e) => s + (e.m2_plano || 0), 0);
-  const corte = cortar ? altura : null;
-  const caja = elegida ? cajaDe(elegida) : null;
+  const opciones = <Opciones {...{ datos, vista, capas, setCapas, conMuebles, ocultos, setOcultos }} onMedir={medir ? null : empezarAMedir} />;
 
   return (
-    <div className={`app${medir ? ' midiendo' : ''}${paseo ? ' paseo' : ''}`}>
+    <div ref={refApp} className={`app ${movil ? 'movil' : 'escritorio'}${medir ? ' midiendo' : ''}${paseo ? ' paseo' : ''}`}>
       {/* eventPrefix client: el puntero se calcula respecto al lienzo aunque el ratón pase por encima de una etiqueta */}
       <Canvas shadows dpr={[1, 2]} eventPrefix="client" gl={{ antialias: true, localClippingEnabled: true }}
         onCreated={({ gl }) => { if (import.meta.env.DEV) window.__gl = gl; gl.localClippingEnabled = true; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
         onPointerMissed={() => esClic() && !medir && !paseo && setElegida(null)}
         onPointerDown={pulsacionAbajo} onPointerMove={pulsacionMueve} onPointerUp={pulsacionArriba} onPointerCancel={pulsacionArriba}>
         <Suspense fallback={null}>
-          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refControles, refFlecha, salto, refPose, refMando, ocultos, setMuebles }} />}
+          {datos && <Escena {...{ datos, vista, capas, corte, elegida, setElegida, medir, medidas, setMedidas, actual, setActual, previa, setPrevia, refFlecha, refPose, refPlano, refApp, meta, volando, onLlegada: llegada, ocultos, onMuebles: setConMuebles, conMuebles, movil, centrar, setMovido }} />}
         </Suspense>
       </Canvas>
+      <div className={`fundido${fundido ? ' si' : ''}`} />
 
-      <div className="ui">
-        <header className="titulo panel">
-          <h1>Villa Albali · 1ºC</h1>
-          <p>Portal 3, planta 1 · fase 1: arquitectura</p>
-        </header>
+      {!movil && <header className="titulo"><h1>Villa Albali · 1ºC</h1><p>Portal 3, planta 1</p></header>}
 
-        <nav className="vistas panel">
-          {Object.entries(VISTAS).map(([k, v]) => (
-            <button key={k} aria-pressed={vista === k} onClick={() => setVista(k)}>{v.etiqueta}</button>
-          ))}
-        </nav>
+      {paseo && datos && !volando && <Miniplano {...{ datos, refPlano, abierto: plano, onAbrir: setPlano, onElegir: saltarA }} />}
+      {!paseo && movido && !medir && <button className="centrar" onClick={() => setCentrar((n) => n + 1)}>Centrar</button>}
 
-        <section className="estancias panel">
-          <h2>Estancias</h2>
-          <ul>
-            {interiores.map((e) => (
-              <li key={e.id}>
-                <button aria-pressed={elegida?.id === e.id} onClick={() => irA(e)}>
-                  <span>{e.nombre}</span><span className="m2">{fmt(e.m2_plano)} m²</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="total"><span>Superficie útil</span><b>{fmt(total)} m²</b></div>
-          <ul>
-            {exteriores.map((e) => (
-              <li key={e.id}>
-                <button aria-pressed={elegida?.id === e.id} onClick={() => irA(e)}>
-                  <span>{e.nombre}</span><span className="m2">{fmt(e.m2_plano)} m²</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {paseo && datos && (
-          <div className="ir-a panel">
-            <label>
-              <span>Ir a</span>
-              <select value={elegida?.id ?? ''} onChange={(ev) => irA(datos.estancias.find((x) => x.id === ev.target.value) || null)}>
-                <option value="" disabled>Elige una estancia…</option>
-                {datos.estancias.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-              </select>
-            </label>
-            <p className="pista">Arrastra para mirar y usa el joystick para andar.</p>
+      <div className="pie">
+        {conMuebles.length > 0 && !medir && !elegida && !hoja && <Pista vista={vista} tactil={tactil} lista={!volando} />}
+        {medir && (
+          <div className="medidor">
+            <span>{actual ? 'Ahora, hasta dónde' : medidas.length ? 'Otra medida: marca el principio' : 'Marca dónde empieza la medida'}</span>
+            {(medidas.length > 0 || actual) && <button onClick={() => { setMedidas([]); setActual(null); setPrevia(null); }}>Borrar</button>}
+            <button className="listo" onClick={dejarDeMedir}>Listo</button>
           </div>
         )}
-
-        {paseo ? (
-          <section className="herramientas panel">
-            <h2>Paseo</h2>
-            {tactil
-              ? <p className="pista">Arrastra con el dedo para mirar y usa el joystick para andar.</p>
-              : <p className="pista">Arrastra con el ratón para mirar. Anda con W A S D o con las flechas (Mayús para ir más rápido). Elige una estancia en la lista para ir a ella.</p>}
-            <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
-            <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
-            <PanelMuebles {...{ datos, muebles, capas, setCapas, ocultos, setOcultos }} />
-          </section>
-        ) : (
-        <section className="herramientas panel">
-          <h2>Ver</h2>
-          <label><input type="checkbox" checked={cortar} onChange={(e) => setCortar(e.target.checked)} /> Corte horizontal</label>
-          {cortar && (
-            <label className="deslizador">
-              <input type="range" min={0.3} max={2.75} step={0.05} value={altura} onChange={(e) => setAltura(+e.target.value)} />
-              <span>{fmt(altura)} m</span>
-            </label>
-          )}
-          {vista === 'exterior' && <label><input type="checkbox" checked={capas.techos} onChange={(e) => setCapas({ ...capas, techos: e.target.checked })} /> Techos</label>}
-          <label><input type="checkbox" checked={capas.hojas} onChange={(e) => setCapas({ ...capas, hojas: e.target.checked })} /> Hojas de puertas</label>
-          <label><input type="checkbox" checked={capas.etiquetas} onChange={(e) => setCapas({ ...capas, etiquetas: e.target.checked })} /> Nombres y m²</label>
-          <label><input type="checkbox" checked={capas.entorno} onChange={(e) => setCapas({ ...capas, entorno: e.target.checked })} /> Entorno</label>
-          <PanelMuebles {...{ datos, muebles, capas, setCapas, ocultos, setOcultos }} />
-          <h2 className="sep">Medir</h2>
-          <div className="botones">
-            <button aria-pressed={medir} onClick={() => { setMedir(!medir); setActual(null); setPrevia(null); }}>{medir ? 'Midiendo…' : 'Medir distancia'}</button>
-            <button disabled={!medidas.length && !actual} onClick={() => { setMedidas([]); setActual(null); setPrevia(null); }}>Borrar</button>
-          </div>
-          {medir && <p className="pista">Pulsa el punto de partida y después hacia dónde medir. La medida va siempre recta (de este a oeste o de norte a sur), en horizontal a la altura del primer punto, y se ajusta a las paredes (punto rojo: ajustado). Esc para salir.</p>}
-        </section>
-        )}
-
-        {elegida && (
-          <aside className="ficha panel">
-            <header><h2>{elegida.nombre}</h2><button aria-label="Cerrar" onClick={() => setElegida(null)}>×</button></header>
-            <dl>
-              <div><dt>Superficie (plano)</dt><dd>{fmt(elegida.m2_plano)} m²</dd></div>
-              <div><dt>Superficie (modelo)</dt><dd>{fmt(elegida.m2_modelo)} m²</dd></div>
-              {elegida.altura_libre_m && <div><dt>Altura libre</dt><dd>{fmt(elegida.altura_libre_m)} m</dd></div>}
-              <div><dt>Medidas máximas</dt><dd>{fmt(caja.max.x - caja.min.x)} × {fmt(caja.max.z - caja.min.z)} m</dd></div>
-              {elegida.nota && <div><dt>Nota</dt><dd>{elegida.nota}</dd></div>}
-            </dl>
-            {(vista === 'maqueta' || vista === 'exterior') && (
-              <label className="rayos-x"><input type="checkbox" checked={capas.rayosX} onChange={(e) => setCapas({ ...capas, rayosX: e.target.checked })} /> Ver a través de lo que la tapa</label>
-            )}
-            <p className="pista">El modelo incluye los umbrales de las puertas, por eso su superficie es algo mayor que la del plano.</p>
-          </aside>
-        )}
-
-        <div className="brujula" title="Norte"><div ref={refFlecha} className="flecha"><span>N</span></div></div>
+        {elegida && !paseo && !medir && <Tarjeta estancia={elegida} caja={cajaDe(elegida)} onEntrar={() => irAVista('paseo')} onCerrar={() => setElegida(null)} />}
+        {!medir && <Barra vistas={VISTAS} vista={vista} onVista={irAVista} onMas={movil ? () => setHoja('opciones') : null} />}
       </div>
-      {paseo && tactil && <Joystick refMando={refMando} />}
-      {!datos && <div className="cargando">Cargando el modelo…</div>}
+
+      {movil ? hoja && (
+        <Hoja onCerrar={cerrarHoja}>
+          {hoja === 'gestos'
+            ? <><h2>Cómo moverse</h2><Gestos vista={vista} tactil={tactil} /></>
+            : <>{opciones}<button className="accion" onClick={() => setHoja('gestos')}>Cómo moverse</button></>}
+        </Hoja>
+      ) : (
+        <>
+          <aside className="lateral">{opciones}<details><summary>Cómo moverse</summary><Gestos vista={vista} tactil={tactil} /></details></aside>
+          <div className="brujula" title="Norte"><div ref={refFlecha} className="flecha"><span>N</span></div></div>
+        </>
+      )}
+      {!conMuebles.length && <div className="cargando">Cargando la casa…</div>}
     </div>
   );
 }

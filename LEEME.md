@@ -3,13 +3,15 @@
 Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
 
 - **Abrir:** doble clic en `web/abrir_visor.bat` (arranca en http://localhost:5181 y abre el navegador).
-- **Vistas:** Planta (desde arriba, cortada a 1,20 m, con los muros en macizo), Maqueta 3D (sin techos) Exterior y Paseo.
-- **Paseo:** recorrido en primera persona a 1,65 m de altura, con techos y una luz por estancia. En el ordenador se mira
-  arrastrando con el ratón (como en un juego: a la derecha, mira a la derecha) y se anda con W A S D o las flechas (Mayús para ir más rápido); en el móvil, arrastrando con el
-  dedo y con el joystick. No se atraviesan paredes, armarios ni barandillas, y se puede salir a la terraza y al tendedero.
-  Elegir una estancia en la lista lleva a ella.
-- **Ratón:** arrastrar para girar, botón derecho para desplazar, rueda para acercar. En planta solo gira sobre el eje vertical.
-- **Estancias:** la lista o un clic en el suelo lleva a la estancia y muestra su ficha (m² del plano y del modelo, altura libre).
+- **Pensado para el móvil (15/12):** pantalla completa con una barra abajo (Planta, 3D, Paseo y «•••»); el resto de opciones sube en
+  una hoja desde «•••». En ordenador, lo mismo con las opciones fijas a la derecha. Interfaz en `Interfaz.jsx`.
+- **Gestos:** un dedo mueve el plano, gira la casa (3D) o mira alrededor (Paseo); dos dedos acercan y desplazan, y en el Paseo avanzan
+  (al abrirlos) o retroceden; un toque elige habitación o, en el Paseo, camina hasta ahí; doble toque, acerca a ese punto. Con el ratón:
+  arrastrar, rueda, clic y doble clic; en 3D, botón derecho para desplazar. La casa no se puede perder de vista, y «Centrar» la recoloca.
+- **Habitaciones:** al tocar una sale su tarjeta con los m² y «Entrar», que baja la cámara hasta ella y empieza el paseo.
+- **Paseo:** a 1,65 m de altura, con techos. Se camina por el trayecto más corto sin atravesar paredes ni muebles: `rejilla.js` dibuja el
+  modelo en una cuadrícula de 5 cm al entrar (y al quitar muebles) y busca el camino. También con W A S D o las flechas (Mayús, más rápido).
+  El miniplano dice dónde se está y, al abrirlo, lleva a otra habitación.
 - **Medir:** primer clic en el punto de partida y segundo hacia donde medir. La medida va siempre recta, de este a oeste o de
   norte a sur (según hacia dónde se mueva el ratón), en horizontal a la altura del primer punto, y sus extremos se ajustan
   a la pared más cercana (a menos de 30 px en pantalla, o 30 cm). Punto rojo: ajustado a una pared. Esc para salir.
@@ -20,13 +22,12 @@ Visor three.js (React Three Fiber, como el de Navantia) del modelo de Blender.
   nevera americana Samsung (91 x 178 x 72 cm) con altillo y remate blanco (la parte baja de la torre, en beige). A continuación, barra de
   roble fina de 175 x 33 cm a 0,90 m, con una pata de acero, y dos taburetes altos con respaldo. Puerta corredera por el lado del recibidor.
   Tendedero: lavadora secadora a la derecha según se sale. Texturas de `textura_cocina.py` (proyecto de Unreal).
-- **Muebles:** el panel deja quitarlos todos ("Ver muebles") o elegir cuáles (por estancia, según las propiedades
-  `estancia` y `mueble` de cada objeto de Blender), y cambiar los bajos de la cocina entre puertas y cajones.
-- **Estancia elegida (rayos X):** en Maqueta 3D y Exterior, lo que tapa la estancia elegida (paredes, techos,
+- **Muebles:** se quitan y se ponen por habitación (propiedad `estancia` de cada objeto de Blender). Los bajos de la cocina, siempre con cajones.
+- **Fijo, sin opción (Alex, 15/12):** corte horizontal a 2,75 m, nombres y m² a la vista. El entorno está quitado de inicio y se puede poner.
+- **Estancia elegida (rayos X):** en 3D, lo que tapa la estancia elegida (paredes, techos,
   fachada, muebles de otras estancias) se vuelve un velo translúcido y la estancia se ve entera. Al pulsar o medir,
-  el velo se atraviesa. Se quita en la ficha de la estancia ("Ver a través de lo que la tapa"). Está en `Modelo.jsx`
+  el velo se atraviesa. Está en `Modelo.jsx`
   (`RX`, `FANTASMA`): cada fragmento mira si el rayo de la cámara entra después en la estancia.
-- **Corte:** el deslizador cambia la altura del corte horizontal (también en la maqueta).
 
 El modelo sale de `OneDrive\Documentos\Villa Albali\exports` (script `02_exportar.py` de Blender); `npm run dev` lo copia
 a `web/public/modelo` cada vez que arranca.

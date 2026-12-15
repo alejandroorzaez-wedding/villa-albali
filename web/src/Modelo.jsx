@@ -18,7 +18,6 @@ export const CAPAS = {
   entorno: ['Entorno_suelo', 'Entorno_planta_inferior'],
 };
 export const nombreLimpio = (n) => n.replace(/\.\d{3}$/, '');
-export const claveMueble = (d) => `${d.estancia}|${d.mueble}`;
 const marcar = (que) => requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset[que] = Math.round(performance.now()); }));
 
 // Plano de corte horizontal compartido por todos los materiales del modelo (y <= altura)
@@ -266,15 +265,10 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
     return () => { vivo = false; };
   }, [conTextura]);
 
-  // Muebles (03_cocina.py): cada pieza trae "estancia" y "mueble"; la lista va al panel para poder ocultarlos
+  // Muebles (03_cocina.py): cada pieza trae "estancia"; las estancias con muebles van al panel, para ocultarlos por habitación
   const muebles = useMemo(() => Object.values(objetos).filter((o) => o.userData.mueble), [objetos]);
   useEffect(() => {
-    const lista = new Map();
-    for (const o of muebles) {
-      const clave = claveMueble(o.userData);
-      if (!lista.has(clave)) lista.set(clave, { clave, estancia: o.userData.estancia, mueble: o.userData.mueble });
-    }
-    onMuebles?.([...lista.values()]);
+    onMuebles?.([...new Set(muebles.map((o) => o.userData.estancia))]);
   }, [muebles, onMuebles]);
 
   // Capas visibles
@@ -282,11 +276,10 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
     for (const [capa, nombres] of Object.entries(CAPAS)) {
       for (const n of nombres) if (objetos[n]) objetos[n].visible = !!capas[capa];
     }
-    // muebles: todos, los que no se hayan quitado del filtro y, de los bajos de la cocina, el juego elegido (puertas o cajones)
+    // muebles: los de las habitaciones que no se hayan quitado. Los bajos de la cocina, con cajones (Alex, 15/12)
     for (const o of muebles) {
       const variante = o.userData.variante_bajos;
-      o.visible = capas.muebles !== false && !ocultos?.[claveMueble(o.userData)]
-        && (!variante || variante === (capas.cajones ? 'cajones' : 'puertas'));
+      o.visible = !ocultos?.[o.userData.estancia] && (!variante || variante === 'cajones');
     }
   }, [capas, objetos, muebles, ocultos]);
 
@@ -324,7 +317,7 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
   // Altura del corte (sin corte: plano muy alto)
   useEffect(() => {
     PLANO_CORTE.constant = corte == null ? 100 : corte;
-    POCHE_ACTIVO.value = corte == null ? 0 : 1;
+    POCHE_ACTIVO.value = corte == null || corte > 2.7 ? 0 : 1;   // por encima de los muros (2,70) no hay macizo que pintar
   }, [corte]);
 
   return <primitive object={scene} />;
