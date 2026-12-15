@@ -317,7 +317,7 @@ function Escena({ datos, vista, corte, elegida, setElegida, medir, setMedidas, m
   const pulsar = useCallback((e) => {
     if (!esClic()) return;
     const hit = impacto(e);
-    if (!hit) return;
+    if (!hit) { if (!medir) setElegida(null); return; }   // fuera de la casa (el rayo da en el entorno, que está oculto)
     e.stopPropagation();
     if (medir) {
       if (!actual) { setActual(puntoInicial(hit, vista)); setPrevia(null); return; }
