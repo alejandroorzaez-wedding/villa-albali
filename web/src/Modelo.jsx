@@ -201,6 +201,13 @@ export default function Modelo({ capas, corte, ocultos, onMuebles, rayosX }) {
         scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
         return;
       }
+      if (m.name === 'VA_Visillo') {   // visillos del salón: translúcidos y sin sombra
+        o.castShadow = false;
+        const v = new THREE.MeshStandardMaterial({ name: m.name, color: '#f4f4f1', roughness: 0.95, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+        v.clippingPlanes = [PLANO_CORTE];
+        scene.traverse((x) => { if (x.isMesh && x.material === m) x.material = v; });
+        return;
+      }
       const s = SUELOS[m.name] || CON_UV[m.name];
       if (s) {
         m.color = new THREE.Color(MEDIA[s.base]).multiply(new THREE.Color(s.tinte));

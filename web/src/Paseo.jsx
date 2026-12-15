@@ -15,7 +15,7 @@ const ABAJO = new THREE.Vector3(0, -1, 0);
 
 // Con qué se choca: todo lo visible salvo suelos, techos, rodapiés, entorno y el vidrio de ventanas y balconeras
 // (como en Unreal: así se sale a la terraza y al tendedero; las ventanas tienen antepecho, que sí frena)
-const NO_CHOCA = /^(Suelo_|Entorno|Forjado|Falso_techo|Rodapie|Ventanas_vidrio|Contexto_)/;
+const NO_CHOCA = /^(Suelo_|Entorno|Forjado|Falso_techo|Rodapie|Ventanas_vidrio|Salon_visillos|Contexto_)/;
 const NO_TAPA = /^(Suelo_|Entorno|Forjado|Falso_techo|Rodapie|Contexto_)/;   // para elegir hacia dónde mirar
 const visible = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
 const mallas = (raiz, vale) => {
